@@ -16,8 +16,11 @@ use tauri::{AppHandle, Emitter, Manager, State, Theme};
 use crate::index::IndexDb;
 use crate::models::{
     AiDistillResult, AiFeynmanResult, AiRecallResult, AppSettings, MasteryStatus, NoteDocument,
-    NoteSummary, SearchResult, UpdateCheckResult, VaultStats, WhisperItem,
+    NoteSummary, SearchResult, UpdateCheckResult, UpdateProgress, VaultStats, WhisperItem,
 };
+
+const DEFAULT_OSS_UPDATE_URL: &str =
+    "https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisper/releases/latest.json";
 
 struct InnerState {
     settings: AppSettings,
@@ -475,94 +478,341 @@ async fn check_for_updates(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
-        });
+        })
+        .unwrap_or_else(|| DEFAULT_OSS_UPDATE_URL.to_string());
 
-    if let Some(url) = effective_url {
-        match state
-            .http
-            .get(&url)
-            .header("User-Agent", format!("Wisper/{}", current))
-            .timeout(std::time::Duration::from_secs(8))
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                if let Ok(val) = resp.json::<serde_json::Value>().await {
-                    let latest = val
-                        .get("tag_name")
-                        .or_else(|| val.get("version"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or(&current)
-                        .trim_start_matches('v')
-                        .to_string();
-                    let notes = val
-                        .get("body")
-                        .or_else(|| val.get("notes"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
+    match state
+        .http
+        .get(&effective_url)
+        .header("User-Agent", format!("Wisper/{}", current))
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            if let Ok(val) = resp.json::<serde_json::Value>().await {
+                let latest = val
+                    .get("tag_name")
+                    .or_else(|| val.get("version"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&current)
+                    .trim_start_matches('v')
+                    .to_string();
+                let notes = val
+                    .get("body")
+                    .or_else(|| val.get("notes"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
 
-                    // Match OSS latest.json assets[] by current platform & arch first
-                    let matched_asset_url = val
-                        .get("assets")
-                        .and_then(|v| v.as_array())
-                        .and_then(|arr| {
-                            arr.iter()
-                                .find(|a| {
+                let matched_asset = val
+                    .get("assets")
+                    .and_then(|v| v.as_array())
+                    .and_then(|arr| {
+                        arr.iter()
+                            .find(|a| {
+                                a.get("platform").and_then(|p| p.as_str()) == Some(os_name)
+                                    && a.get("arch").and_then(|c| c.as_str()) == Some(arch_name)
+                            })
+                            .or_else(|| {
+                                arr.iter().find(|a| {
                                     a.get("platform").and_then(|p| p.as_str()) == Some(os_name)
-                                        && a.get("arch").and_then(|c| c.as_str()) == Some(arch_name)
                                 })
-                                .or_else(|| {
-                                    arr.iter().find(|a| {
-                                        a.get("platform").and_then(|p| p.as_str()) == Some(os_name)
-                                    })
-                                })
-                                .and_then(|a| a.get("url").and_then(|u| u.as_str()))
-                        });
-
-                    let download_url = matched_asset_url
-                        .or_else(|| val.get("html_url").and_then(|v| v.as_str()))
-                        .or_else(|| val.get("url").and_then(|v| v.as_str()))
-                        .unwrap_or("")
-                        .to_string();
-
-                    let has_update = parse_semver_tuple(&latest) > parse_semver_tuple(&current);
-                    let status_message = if has_update {
-                        format!("发现新版本 v{}", latest)
-                    } else {
-                        format!("当前已是最新版本（v{}）", current)
-                    };
-                    return Ok(UpdateCheckResult {
-                        current_version: current,
-                        latest_version: latest,
-                        has_update,
-                        release_notes: notes,
-                        download_url,
-                        checked_at,
-                        platform,
-                        status_message,
+                            })
                     });
-                }
+
+                let download_url = matched_asset
+                    .and_then(|a| a.get("url").and_then(|u| u.as_str()))
+                    .or_else(|| val.get("html_url").and_then(|v| v.as_str()))
+                    .or_else(|| val.get("url").and_then(|v| v.as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                let download_sha256 = matched_asset
+                    .and_then(|a| a.get("sha256").and_then(|s| s.as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                let download_size = matched_asset
+                    .and_then(|a| a.get("size").and_then(|s| s.as_u64()))
+                    .unwrap_or(0);
+
+                let has_update = parse_semver_tuple(&latest) > parse_semver_tuple(&current);
+                let status_message = if has_update {
+                    format!("发现新版本 v{}", latest)
+                } else {
+                    format!("当前已是最新版本（v{}）", current)
+                };
+                return Ok(UpdateCheckResult {
+                    current_version: current,
+                    latest_version: latest,
+                    has_update,
+                    release_notes: notes,
+                    download_url,
+                    download_sha256,
+                    download_size,
+                    checked_at,
+                    platform,
+                    status_message,
+                });
             }
-            Ok(resp) => {
-                return Err(format!("更新源返回状态码 {}", resp.status()));
-            }
-            Err(e) => {
-                return Err(format!("无法连接更新源：{}", e));
-            }
+        }
+        Ok(resp) => {
+            return Err(format!("更新源返回状态码 {}", resp.status()));
+        }
+        Err(e) => {
+            return Err(format!("无法连接更新源：{}", e));
         }
     }
 
     Ok(UpdateCheckResult {
         current_version: current.clone(),
-        latest_version: current.clone(),
+        latest_version: current,
         has_update: false,
-        release_notes: "当前版本已包含混合检索、就地透视、低语面板、完整 Markdown / KaTeX / Mermaid 实时渲染与 AI 记忆闭环。".to_string(),
+        release_notes: String::new(),
         download_url: String::new(),
+        download_sha256: String::new(),
+        download_size: 0,
         checked_at,
         platform,
-        status_message: format!("当前已是最新版本（v{}）", current),
+        status_message: "更新清单格式无效".to_string(),
     })
+}
+
+fn emit_update_progress(app: &AppHandle, stage: &str, percent: u8, message: impl Into<String>) {
+    let _ = app.emit(
+        "update-progress",
+        UpdateProgress {
+            stage: stage.to_string(),
+            percent,
+            message: message.into(),
+        },
+    );
+}
+
+#[tauri::command]
+async fn install_update_and_restart(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    download_url: String,
+    expected_sha256: Option<String>,
+) -> Result<(), String> {
+    use std::io::Write;
+
+    let url = download_url.trim();
+    if url.is_empty() || (!url.starts_with("https://") && !url.starts_with("http://")) {
+        return Err("无效的更新包下载地址".to_string());
+    }
+
+    emit_update_progress(&app, "downloading", 2, "正在连接 OSS 下载更新包…");
+
+    let mut resp = state
+        .http
+        .get(url)
+        .header("User-Agent", format!("Wisper/{}", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(300))
+        .send()
+        .await
+        .map_err(|e| format!("下载更新包失败：{}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("更新包下载返回状态码 {}", resp.status()));
+    }
+
+    let total_size = resp.content_length().unwrap_or(0);
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "wisper-update-{}",
+        chrono::Utc::now().timestamp_millis()
+    ));
+    fs::create_dir_all(&tmp_dir).map_err(|e| format!("创建临时目录失败：{}", e))?;
+
+    let ext = if cfg!(target_os = "macos") {
+        "dmg"
+    } else if cfg!(target_os = "windows") {
+        "exe"
+    } else {
+        "bin"
+    };
+    let installer_path = tmp_dir.join(format!("WisperUpdate.{}", ext));
+    let mut file =
+        fs::File::create(&installer_path).map_err(|e| format!("写入临时文件失败：{}", e))?;
+
+    let mut hasher = Sha256::new();
+    let mut downloaded: u64 = 0;
+    let mut last_pct: u8 = 2;
+
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("读取下载流失败：{}", e))?
+    {
+        file.write_all(&chunk)
+            .map_err(|e| format!("保存更新包失败：{}", e))?;
+        hasher.update(&chunk);
+        downloaded += chunk.len() as u64;
+
+        let pct = if total_size > 0 {
+            ((downloaded as f64 / total_size as f64) * 80.0).min(82.0) as u8 + 2
+        } else {
+            50
+        };
+        if pct >= last_pct + 2 || pct >= 82 {
+            last_pct = pct;
+            let mb = downloaded as f64 / (1024.0 * 1024.0);
+            emit_update_progress(
+                &app,
+                "downloading",
+                pct,
+                format!("正在下载更新包（{:.1} MB）…", mb),
+            );
+        }
+    }
+    file.flush().map_err(|e| e.to_string())?;
+    drop(file);
+
+    emit_update_progress(&app, "verifying", 86, "正在校验安装包 SHA-256 完整性…");
+    let actual_sha = format!("{:x}", hasher.finalize());
+    if let Some(expected) = expected_sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if !actual_sha.eq_ignore_ascii_case(expected) {
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err("安装包 SHA-256 校验不匹配，已中止更新".to_string());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+
+        emit_update_progress(&app, "installing", 92, "正在挂载并准备本地覆盖安装…");
+        let mount_dir = tmp_dir.join("mnt");
+        fs::create_dir_all(&mount_dir).map_err(|e| e.to_string())?;
+
+        let attach = Command::new("/usr/bin/hdiutil")
+            .args([
+                "attach",
+                installer_path.to_str().unwrap_or_default(),
+                "-nobrowse",
+                "-quiet",
+                "-mountpoint",
+                mount_dir.to_str().unwrap_or_default(),
+            ])
+            .status()
+            .map_err(|e| format!("挂载 DMG 失败：{}", e))?;
+
+        if !attach.success() {
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err("无法挂载下载的 DMG 安装包".to_string());
+        }
+
+        let source_app = mount_dir.join("Wisper.app");
+        if !source_app.exists() {
+            let _ = Command::new("/usr/bin/hdiutil")
+                .args(["detach", mount_dir.to_str().unwrap_or_default(), "-quiet"])
+                .status();
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err("DMG 中未找到 Wisper.app".to_string());
+        }
+
+        // Determine target .app path (current running bundle if installed as .app, else /Applications/Wisper.app)
+        let target_app = std::env::current_exe()
+            .ok()
+            .and_then(|exe| {
+                exe.ancestors()
+                    .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+                    .map(|p| p.to_path_buf())
+            })
+            .unwrap_or_else(|| PathBuf::from("/Applications/Wisper.app"));
+
+        let staged_app = tmp_dir.join("Wisper.app");
+        let copy_status = Command::new("/usr/bin/ditto")
+            .args([
+                source_app.to_str().unwrap_or_default(),
+                staged_app.to_str().unwrap_or_default(),
+            ])
+            .status()
+            .map_err(|e| format!("复制新版本失败：{}", e))?;
+
+        let _ = Command::new("/usr/bin/hdiutil")
+            .args(["detach", mount_dir.to_str().unwrap_or_default(), "-quiet"])
+            .status();
+
+        if !copy_status.success() {
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err("解压新版本 Wisper.app 失败".to_string());
+        }
+
+        let _ = Command::new("/usr/bin/xattr")
+            .args(["-cr", staged_app.to_str().unwrap_or_default()])
+            .status();
+
+        emit_update_progress(&app, "restarting", 98, "即将覆盖安装并自动重启…");
+
+        // Detached helper waits for current PID to exit, swaps bundle in place, and relaunches
+        let pid = std::process::id();
+        let helper_script = tmp_dir.join("apply_update.sh");
+        let script_body = format!(
+            r#"#!/bin/sh
+PID="{pid}"
+STAGED="{staged}"
+TARGET="{target}"
+TMPDIR="{tmp}"
+i=0
+while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 50 ]; do
+  sleep 0.2
+  i=$((i + 1))
+done
+rm -rf "$TARGET"
+if ditto "$STAGED" "$TARGET"; then
+  xattr -cr "$TARGET" 2>/dev/null || true
+  open -a "$TARGET"
+fi
+rm -rf "$TMPDIR"
+"#,
+            pid = pid,
+            staged = staged_app.to_string_lossy(),
+            target = target_app.to_string_lossy(),
+            tmp = tmp_dir.to_string_lossy(),
+        );
+        fs::write(&helper_script, script_body).map_err(|e| e.to_string())?;
+
+        Command::new("/bin/sh")
+            .arg(&helper_script)
+            .spawn()
+            .map_err(|e| format!("启动覆盖安装脚本失败：{}", e))?;
+
+        let app_handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+            app_handle.exit(0);
+        });
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        emit_update_progress(&app, "restarting", 96, "正在启动静默覆盖安装并重启…");
+        Command::new(&installer_path)
+            .arg("/S")
+            .spawn()
+            .map_err(|e| format!("启动 Windows 安装程序失败：{}", e))?;
+
+        let app_handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+            app_handle.exit(0);
+        });
+        return Ok(());
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = tmp_dir;
+        Err("当前平台暂不支持应用内自动覆盖安装，请手动下载更新包".to_string())
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -666,6 +916,7 @@ pub fn run() {
             ai_active_recall,
             test_llm_connection,
             check_for_updates,
+            install_update_and_restart,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Wisper");

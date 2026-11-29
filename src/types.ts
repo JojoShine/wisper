@@ -91,9 +91,17 @@ export interface UpdateCheckResult {
   hasUpdate: boolean;
   releaseNotes: string;
   downloadUrl: string;
+  downloadSha256: string;
+  downloadSize: number;
   checkedAt: string;
   platform: string;
   statusMessage: string;
+}
+
+export interface UpdateProgress {
+  stage: string;
+  percent: number;
+  message: string;
 }
 
 export type RightPanelTab = "whisper" | "outline" | "review";

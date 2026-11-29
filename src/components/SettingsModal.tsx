@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Download,
   ExternalLink,
   FolderOpen,
   Info,
@@ -12,11 +13,18 @@ import {
   X,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { AppSettings, UpdateCheckResult, VaultStats } from "../types";
+import type {
+  AppSettings,
+  UpdateCheckResult,
+  UpdateProgress,
+  VaultStats,
+} from "../types";
 import {
   checkForUpdates,
   getVaultStats,
+  installUpdateAndRestart,
   isMacPlatform,
+  listenUpdateProgress,
   pickVaultDirectory,
   rebuildEmbeddings,
   testLlmConnection,
@@ -70,12 +78,25 @@ export function SettingsModal({
     null
   );
 
-  // Check for updates state
+  // Check & install updates state
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateErr, setUpdateErr] = useState<string | null>(null);
 
   const isMac = isMacPlatform();
+
+  useEffect(() => {
+    if (!open) return;
+    let unlisten: (() => void) | null = null;
+    listenUpdateProgress((p) => setUpdateProgress(p)).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,6 +168,7 @@ export function SettingsModal({
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
     setUpdateErr(null);
+    setUpdateProgress(null);
     try {
       await onSave(draft);
       const res = await checkForUpdates(draft.updateFeedUrl);
@@ -155,6 +177,27 @@ export function SettingsModal({
       setUpdateErr(String(err));
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!updateInfo?.downloadUrl || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateErr(null);
+    setUpdateProgress({
+      stage: "downloading",
+      percent: 2,
+      message: "准备下载更新包…",
+    });
+    try {
+      await installUpdateAndRestart(
+        updateInfo.downloadUrl,
+        updateInfo.downloadSha256
+      );
+    } catch (err) {
+      setUpdateErr(String(err));
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
     }
   };
 
@@ -252,7 +295,7 @@ export function SettingsModal({
             style={{ color: "var(--w-text-4)" }}
           >
             <WisperLogo size={18} />
-            <span>Wisper v0.1.3</span>
+            <span>Wisper v0.1.4</span>
           </div>
         </aside>
 
@@ -354,7 +397,7 @@ export function SettingsModal({
                 >
                   <div>
                     <div style={{ color: "var(--w-text)" }}>
-                      当前版本 v{updateInfo?.currentVersion ?? "0.1.3"}
+                      当前版本 v{updateInfo?.currentVersion ?? "0.1.4"}
                     </div>
                     <div
                       className="text-[11px] mt-0.5"
@@ -800,7 +843,7 @@ export function SettingsModal({
                       className="text-[12px] mt-0.5"
                       style={{ color: "var(--w-text-3)" }}
                     >
-                      版本 v{updateInfo?.currentVersion ?? "0.1.3"} ·{" "}
+                      版本 v{updateInfo?.currentVersion ?? "0.1.4"} ·{" "}
                       {updateInfo?.platform ?? "macOS"}
                     </div>
                     <div
@@ -877,18 +920,78 @@ export function SettingsModal({
                   )}
 
                   {updateInfo.hasUpdate && updateInfo.downloadUrl && (
-                    <button
-                      onClick={() =>
-                        openUrl(updateInfo.downloadUrl).catch(() =>
-                          window.open(updateInfo.downloadUrl, "_blank")
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-[12px] font-medium hover:underline cursor-pointer"
-                      style={{ color: "var(--w-accent)" }}
-                    >
-                      <span>前往下载更新包</span>
-                      <ExternalLink size={12} />
-                    </button>
+                    <div className="pt-1 space-y-2.5">
+                      {updateProgress && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span style={{ color: "var(--w-text-2)" }}>
+                              {updateProgress.message}
+                            </span>
+                            <span
+                              className="font-mono"
+                              style={{ color: "var(--w-text-3)" }}
+                            >
+                              {updateProgress.percent}%
+                            </span>
+                          </div>
+                          <div
+                            className="h-[3px] w-full rounded-full overflow-hidden"
+                            style={{ background: "var(--w-hover)" }}
+                          >
+                            <div
+                              className="h-full rounded-full transition-all duration-200"
+                              style={{
+                                width: `${updateProgress.percent}%`,
+                                background: "var(--w-accent)",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={handleInstallUpdate}
+                          disabled={installingUpdate}
+                          className="px-3 py-1.5 rounded-[7px] text-[12px] font-medium inline-flex items-center gap-1.5 transition-opacity disabled:opacity-50 cursor-pointer"
+                          style={{
+                            background: "var(--w-accent)",
+                            color: "var(--w-accent-fg)",
+                          }}
+                        >
+                          {installingUpdate ? (
+                            <Loader2 size={12.5} className="animate-spin" />
+                          ) : (
+                            <Download size={12.5} strokeWidth={1.8} />
+                          )}
+                          <span>
+                            {installingUpdate
+                              ? "正在覆盖安装…"
+                              : `立即更新并重启${
+                                  updateInfo.downloadSize > 0
+                                    ? `（${(
+                                        updateInfo.downloadSize /
+                                        (1024 * 1024)
+                                      ).toFixed(1)} MB）`
+                                    : ""
+                                }`}
+                          </span>
+                        </button>
+
+                        <button
+                          onClick={() =>
+                            openUrl(updateInfo.downloadUrl).catch(() =>
+                              window.open(updateInfo.downloadUrl, "_blank")
+                            )
+                          }
+                          className="inline-flex items-center gap-1 text-[11.5px] hover:underline cursor-pointer"
+                          style={{ color: "var(--w-text-3)" }}
+                        >
+                          <span>手动下载</span>
+                          <ExternalLink size={11} />
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               )}

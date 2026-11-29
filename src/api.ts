@@ -11,6 +11,7 @@ import type {
   NoteSummary,
   SearchResult,
   UpdateCheckResult,
+  UpdateProgress,
   VaultStats,
   WhisperItem,
 } from "./types";
@@ -181,6 +182,23 @@ export async function checkForUpdates(
   return invoke<UpdateCheckResult>("check_for_updates", {
     feedUrl: feedUrl?.trim() ? feedUrl.trim() : null,
   });
+}
+
+export async function installUpdateAndRestart(
+  downloadUrl: string,
+  expectedSha256?: string
+): Promise<void> {
+  return invoke<void>("install_update_and_restart", {
+    downloadUrl,
+    expectedSha256: expectedSha256?.trim() ? expectedSha256.trim() : null,
+  });
+}
+
+export async function listenUpdateProgress(
+  cb: (progress: UpdateProgress) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<UpdateProgress>("update-progress", (e) => cb(e.payload));
 }
 
 export async function pickVaultDirectory(defaultPath?: string): Promise<string | null> {

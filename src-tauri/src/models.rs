@@ -180,7 +180,17 @@ pub struct UpdateCheckResult {
     pub has_update: bool,
     pub release_notes: String,
     pub download_url: String,
+    pub download_sha256: String,
+    pub download_size: u64,
     pub checked_at: String,
     pub platform: String,
     pub status_message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub stage: String,
+    pub percent: u8,
+    pub message: String,
 }
