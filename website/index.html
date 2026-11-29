@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wisper — 检索驱动型个人深度学习知识库</title>
+  <meta name="description" content="Wisper 是一款专为个人深度学习打造的检索驱动型跨端桌面知识库。以搜代建、就地透视、静默低语联想与费曼回忆闭环，纯本地 Markdown 存储。" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Sticky Minimal Navigation -->
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="./icon.png" alt="Wisper" class="brand-icon" width="26" height="26" />
+        <span class="brand-name">Wisper</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#paradigms">检索范式</a>
+        <a href="#learning">学习闭环</a>
+        <a href="#architecture">本地架构</a>
+        <a href="#download">下载</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" title="切换浅色 / 暗黑模式" aria-label="切换浅色或暗黑模式">
+          <span id="theme-icon">☀︎</span>
+        </button>
+        <a class="gh-link" href="https://github.com/JojoShine/wisper" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-cta" href="#download">下载客户端</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="version-pill" id="hero-version-pill">
+          <span class="dot"></span>
+          <span id="hero-version-text">v0.1.0 · macOS &amp; Windows</span>
+        </div>
+
+        <h1 class="hero-title">
+          检索驱动，让知识在思考时<br />
+          <span>于耳边轻声回响</span>
+        </h1>
+
+        <p class="hero-sub">
+          专为个人深度学习打造的极简桌面知识库。告别“存完就忘”与反复跳页——以搜代建、就地透视、静默联想与费曼回忆闭环，全部落盘为纯本地 Markdown。
+        </p>
+
+        <div class="hero-cta-group">
+          <a id="primary-download-btn" class="btn-primary" href="#download">
+            <span id="primary-download-label">下载 Wisper</span>
+            <span class="btn-arrow">↓</span>
+          </a>
+          <a class="btn-secondary" href="#download">查看全部平台安装包</a>
+        </div>
+        <p class="hero-meta" id="hero-download-meta">支持 macOS（Apple Silicon / Intel）与 Windows x64 · 开源免费 · Local-First</p>
+
+        <!-- Interactive Live Preview Mockup -->
+        <div class="preview-shell">
+          <div class="preview-toolbar-row">
+            <div class="preview-tabs" role="tablist">
+              <button class="ptab active" data-scene="peek" type="button">就地透视 · Inline Peek</button>
+              <button class="ptab" data-scene="search" type="button">⌘K 混合检索</button>
+            </div>
+            <span class="preview-hint">点击正文 [[双链]] 可真实体验展开 / 收起</span>
+          </div>
+
+          <div class="mock-window" id="mock-window">
+            <!-- Left Sidebar -->
+            <aside class="mock-left">
+              <div class="mock-lights">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="mock-seg">
+                <span class="active">全部</span><span>○</span><span>◐</span><span>●</span>
+              </div>
+              <div class="mock-tree">
+                <div class="mock-folder">▾ 分布式系统</div>
+                <div class="mock-item"><i>●</i>Raft 共识算法</div>
+                <div class="mock-item active"><i>◐</i>分布式锁与并发控制</div>
+                <div class="mock-item"><i>○</i>MVCC 多版本并发控制</div>
+                <div class="mock-item"><i>●</i>CAP 定理的工程权衡</div>
+                <div class="mock-folder">▾ 数据库内核</div>
+                <div class="mock-item"><i>●</i>B+ 树索引结构</div>
+                <div class="mock-item"><i>◐</i>WAL 预写日志机制</div>
+              </div>
+            </aside>
+
+            <!-- Center Editor -->
+            <div class="mock-center">
+              <div class="mock-topbar">
+                <span>分布式系统 / ◐ 学习中</span>
+                <span class="mock-keys"><kbd>⌘K</kbd> <kbd>⌘J</kbd></span>
+              </div>
+              <div class="mock-doc">
+                <h2>分布式锁与并发控制</h2>
+                <p>
+                  在高并发写入场景下，单机互斥锁无法跨节点生效，需要借助共识协议如
+                  <button type="button" class="mock-wikilink" id="mock-peek-trigger">[[Raft 共识算法]]</button>
+                  或基于租约的协调服务来保证互斥性与活性。
+                </p>
+
+                <div class="mock-peek" id="mock-peek-card">
+                  <div class="mock-peek-head">
+                    <span>● Raft 共识算法 <em>分布式系统</em></span>
+                    <span>可就地编辑 <kbd>Esc</kbd></span>
+                  </div>
+                  <ul>
+                    <li><strong>Leader Election</strong>：通过随机选举超时避免活锁与脑裂。</li>
+                    <li><strong>Log Replication</strong>：多数派确认后提交状态机。</li>
+                    <li><strong>Term 任期号</strong>：单调递增逻辑时钟，检测过期领导者。</li>
+                  </ul>
+                </div>
+
+                <p>
+                  为了避免客户端 GC 停顿导致的租约过期误写，通常引入单调递增的 Fencing Token，并与存储层
+                  <span class="mock-wikilink-static">[[MVCC 多版本并发控制]]</span>
+                  配合校验。
+                </p>
+              </div>
+            </div>
+
+            <!-- Right Whisper Panel -->
+            <aside class="mock-right">
+              <div class="mock-seg mock-seg-3">
+                <span class="active">低语</span><span>大纲</span><span>复习</span>
+              </div>
+              <div class="mock-whisper-cap">静默联想 · Top 3</div>
+              <div class="mock-whisper-list">
+                <div class="mock-w-item">
+                  <div class="mock-w-title">● CAP 定理的工程权衡</div>
+                  <p>网络分区发生时，基于租约的分布式锁可能因时钟漂移提前过期…</p>
+                </div>
+                <div class="mock-w-item">
+                  <div class="mock-w-title">◐ WAL 预写日志机制</div>
+                  <p>先顺序落盘日志再修改内存页，保证事务原子性与崩溃恢复能力…</p>
+                </div>
+                <div class="mock-w-item">
+                  <div class="mock-w-title">○ 事务隔离级别与幻读</div>
+                  <p>高并发读场景下乐观锁通过版本号校验避免悲观锁阻塞…</p>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Hybrid Search Overlay (Scene 2) -->
+            <div class="mock-search-overlay hidden" id="mock-search-overlay">
+              <div class="mock-search-box">
+                <div class="mock-search-input">
+                  <span><b class="accent-q">?</b> 防止并发冲突的锁机制</span>
+                  <span class="mock-search-mode"><i>精确</i><i class="active">语义</i></span>
+                </div>
+                <div class="mock-search-list">
+                  <div class="mock-search-row active">
+                    <div class="mock-sr-top"><span>◐ 分布式锁与并发控制</span><em>段落 94%</em></div>
+                    <p>…签发单调递增的 Fencing Token 防止并发写入冲突，并由存储层校验版本…</p>
+                  </div>
+                  <div class="mock-search-row">
+                    <div class="mock-sr-top"><span>○ MVCC 多版本并发控制</span><em>分布式系统</em></div>
+                    <p>…通过快照读与行级版本链实现无锁并发读取，避免读写阻塞…</p>
+                  </div>
+                  <div class="mock-search-create">+ 以「防止并发冲突的锁机制」新建 ○ 待掌握笔记</div>
+                </div>
+                <div class="mock-search-foot">
+                  <span><kbd>↵</kbd> 打开 / 新建</span>
+                  <span><kbd>⇧↵</kbd> 追加速记</span>
+                  <span><kbd>⌥Space</kbd> 就地透视</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Retrieval Paradigms -->
+    <section class="section" id="paradigms">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">RETRIEVAL-FIRST</span>
+          <h2>以检索代替翻找，消除一切思考摩擦</h2>
+          <p>只保留「左侧目录树」与「文档内双链」两个克制原语，90% 的高频动作均通过键盘瞬间完成。</p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-kicker"><kbd>⌘K</kbd> 唯一高频入口</div>
+            <h3>以搜代建 &amp; 混合检索</h3>
+            <p>毫秒级 SQLite FTS5 精确模糊匹配，输入 <code>?</code> 或按 <kbd>Tab</kbd> 切入语义段落定位。命中直接打开或 <kbd>⇧↵</kbd> 末尾追加速记；未命中回车即建新节点。</p>
+          </article>
+
+          <article class="card">
+            <div class="card-kicker"><kbd>⌥Space</kbd> 心流不断</div>
+            <h3>就地透视（Inline Peek）</h3>
+            <p>点击或快捷键触发任意 <code>[[双链]]</code>，直接在当前段落下方展开内联浮窗，完整阅读并就地编辑保存，按 <kbd>Esc</kbd> 瞬间收起回到原句。</p>
+          </article>
+
+          <article class="card">
+            <div class="card-kicker">Whisper Panel</div>
+            <h3>静默联想（低语面板）</h3>
+            <p>主动搜索的前提是记得自己存过。写作时右侧低语面板在后台异步计算段落语义，静默推送最相关的 Top 3 历史片段，拖入正文自动生成双链。</p>
+          </article>
+
+          <article class="card">
+            <div class="card-kicker">Full Markdown</div>
+            <h3>实时预览 · 公式与图表</h3>
+            <p>基于 CodeMirror 6 打造的极简编辑体验：离开即渲染、移入露源码。完整支持 GFM 表格、交互式任务清单、KaTeX 数学公式与自适应深浅色的 Mermaid 图表。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Learning Loop -->
+    <section class="section section-alt" id="learning">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">ACTIVE RECALL</span>
+          <h2>从“囤积资料”转向真正内化</h2>
+          <p>把掌握状态显性化，把 AI 克制地封装进学习闭环，而非嘈杂的聊天框。</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="status-demo">
+              <span>○ 待掌握</span>
+              <span>◐ 学习中</span>
+              <span>● 已掌握</span>
+            </div>
+            <h3>掌握度可视化追踪</h3>
+            <p>每篇节点挂载轻量状态标记（落盘至标准 YAML Frontmatter），按 <kbd>⌘⇧S</kbd> 随时切换，目录树顶部一键聚焦 <code>○</code> 盲区。</p>
+          </article>
+
+          <article class="card">
+            <div class="card-kicker"><kbd>⌘J</kbd> 非侵入式指令</div>
+            <h3>提炼要点 &amp; 费曼检验</h3>
+            <p>一键提取 ≤3 条底层逻辑；脱稿用大白话复述理解，AI 精准指出逻辑漏洞，并把前置盲区一键生成 <code>○ 待掌握</code> 双链节点。</p>
+          </article>
+
+          <article class="card">
+            <div class="card-kicker">可插拔模型</div>
+            <h3>场景出题与降级提醒</h3>
+            <p>基于当前与关联双链生成辨析应用题进行快问快答，存在偏差自动提示降级复习。自由接入本地 Ollama、Gemini、OpenAI 或 DeepSeek。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Local-First Architecture -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="arch-box">
+          <div>
+            <span class="eyebrow">LOCAL-FIRST · ZERO LOCK-IN</span>
+            <h2>你的知识库，永远只是纯本地 Markdown</h2>
+            <p>
+              所有笔记与掌握状态均以标准 <code>.md</code> + YAML Frontmatter 保存在本地目录；SQLite 全文与向量索引独立存放，不污染同步文件夹。天然兼容 <strong>iCloud Drive、OneDrive、Git、Syncthing</strong>，即使离开 Wisper 也完整可读。
+            </p>
+          </div>
+          <div class="arch-specs">
+            <div><span>内核框架</span><strong>Tauri v2 · Rust</strong></div>
+            <div><span>数据格式</span><strong>Markdown + YAML</strong></div>
+            <div><span>本地索引</span><strong>SQLite FTS5 + 向量</strong></div>
+            <div><span>界面风格</span><strong>Apple HIG · 黑白极简</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Section (Live linked to Aliyun OSS latest.json) -->
+    <section class="section section-alt" id="download">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">DOWNLOAD</span>
+          <h2>下载 Wisper 桌面端</h2>
+          <p id="release-summary">正在从 OSS 获取最新版本信息…</p>
+        </div>
+
+        <div class="dl-grid" id="download-cards">
+          <!-- Populated dynamically by app.js from OSS latest.json -->
+        </div>
+
+        <div class="release-notes-box hidden" id="release-notes-box">
+          <div class="rn-head">
+            <span id="rn-version">v0.1.0 更新说明</span>
+            <span id="rn-date"></span>
+          </div>
+          <p id="rn-body"></p>
+        </div>
+
+        <div class="gatekeeper-tip">
+          <div class="gk-text">
+            <strong>macOS 首次打开提示“已损坏 / 无法验证开发者”？</strong>
+            <span>因开源版本暂未购买 Apple 公证证书，拖入 Applications 后在终端执行一次即可：</span>
+          </div>
+          <div class="gk-cmd">
+            <code id="gk-code">xattr -cr /Applications/Wisper.app</code>
+            <button id="gk-copy" type="button">复制</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./icon.png" alt="Wisper" width="20" height="20" />
+        <span>Wisper · Retrieval-First Personal Knowledge Base</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/JojoShine/wisper" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisper/releases/latest.json" target="_blank" rel="noopener">OSS 版本清单</a>
+        <a href="/wisp/">兄弟产品 Wisp</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
