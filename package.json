@@ -1,8 +1,8 @@
 {
   "name": "wisper",
   "private": true,
-  "version": "0.1.1",
-  "releaseNotes": "优化 macOS X.509 代码签名（支持在系统设置「隐私与安全性」直接点击「仍要打开」），并新增 macOS 一键终端安装脚本与官网首页联动下载。",
+  "version": "0.1.2",
+  "releaseNotes": "新增分类删除与双击重命名、多级嵌套目录树（支持大规模 Obsidian 知识库流畅浏览与数量统计），并修复初始示例笔记删除后不再重建。",
   "type": "module",
   "scripts": {
     "dev": "vite",

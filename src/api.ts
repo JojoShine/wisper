@@ -104,6 +104,17 @@ export async function createFolder(name: string): Promise<string> {
   return invoke<string>("create_folder", { name });
 }
 
+export async function deleteFolder(name: string): Promise<void> {
+  return invoke<void>("delete_folder", { name });
+}
+
+export async function renameFolder(
+  oldName: string,
+  newName: string
+): Promise<string> {
+  return invoke<string>("rename_folder", { oldName, newName });
+}
+
 export async function moveNote(
   path: string,
   targetFolder: string

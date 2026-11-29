@@ -253,6 +253,24 @@ fn create_folder(state: State<AppState>, name: String) -> Result<String, String>
 }
 
 #[tauri::command]
+fn delete_folder(state: State<AppState>, name: String) -> Result<(), String> {
+    let mut guard = state.inner.lock().map_err(|e| e.to_string())?;
+    let vault_path = PathBuf::from(&guard.settings.vault_path);
+    vault::delete_vault_folder(&vault_path, &mut guard.db, &name)
+}
+
+#[tauri::command]
+fn rename_folder(
+    state: State<AppState>,
+    old_name: String,
+    new_name: String,
+) -> Result<String, String> {
+    let mut guard = state.inner.lock().map_err(|e| e.to_string())?;
+    let vault_path = PathBuf::from(&guard.settings.vault_path);
+    vault::rename_vault_folder(&vault_path, &mut guard.db, &old_name, &new_name)
+}
+
+#[tauri::command]
 fn move_note(
     state: State<AppState>,
     path: String,
@@ -637,6 +655,8 @@ pub fn run() {
             rename_note,
             list_folders,
             create_folder,
+            delete_folder,
+            rename_folder,
             move_note,
             search_notes,
             whisper_suggest,

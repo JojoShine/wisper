@@ -7,6 +7,7 @@ import {
   createFolder,
   createNote,
   cycleMastery,
+  deleteFolder,
   deleteNote,
   findNoteByTitle,
   getSettings,
@@ -14,6 +15,7 @@ import {
   listenVaultChanged,
   moveNote,
   readNote,
+  renameFolder,
   renameNote,
   saveNote,
   saveSettings,
@@ -397,6 +399,49 @@ export function App() {
     [refreshNotes]
   );
 
+  const handleDeleteFolder = useCallback(
+    async (name: string) => {
+      try {
+        await deleteFolder(name);
+        const list = await refreshNotes(false);
+        const current = activeNoteRef.current;
+        if (current && (current.folder === name || current.folder.startsWith(`${name}/`))) {
+          if (list.length > 0) {
+            const doc = await readNote(list[0].path);
+            setActiveNote(doc);
+          } else {
+            setActiveNote(null);
+          }
+        }
+      } catch (err) {
+        console.error("Delete folder failed:", err);
+      }
+    },
+    [refreshNotes]
+  );
+
+  const handleRenameFolder = useCallback(
+    async (oldName: string, newName: string) => {
+      try {
+        const updatedFolder = await renameFolder(oldName, newName);
+        const list = await refreshNotes(false);
+        const current = activeNoteRef.current;
+        if (current && (current.folder === oldName || current.folder.startsWith(`${oldName}/`))) {
+          const suffix = current.path.slice(oldName.length);
+          const nextPath = `${updatedFolder}${suffix}`;
+          const matched = list.find((n) => n.path === nextPath);
+          if (matched) {
+            const doc = await readNote(matched.path);
+            setActiveNote(doc);
+          }
+        }
+      } catch (err) {
+        console.error("Rename folder failed:", err);
+      }
+    },
+    [refreshNotes]
+  );
+
   const handleMoveNote = useCallback(
     async (path: string, targetFolder: string) => {
       try {
@@ -628,6 +673,8 @@ export function App() {
           onCycleMastery={handleCycleMastery}
           onCreateNote={handleCreateNote}
           onCreateFolder={handleCreateFolder}
+          onDeleteFolder={handleDeleteFolder}
+          onRenameFolder={handleRenameFolder}
           onMoveNote={handleMoveNote}
           onRenameNote={handleRenameNote}
           onDeleteNote={handleDeleteNote}

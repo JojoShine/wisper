@@ -175,6 +175,21 @@ impl IndexDb {
         Ok(())
     }
 
+    pub fn delete_folder_entries(&mut self, folder_rel: &str) -> Result<(), String> {
+        let prefix = format!("{}/%", folder_rel.trim_matches('/'));
+        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM notes WHERE path LIKE ?1", params![prefix])
+            .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM notes_fts WHERE path LIKE ?1", params![prefix])
+            .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM links WHERE source_path LIKE ?1", params![prefix])
+            .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM chunks WHERE note_path LIKE ?1", params![prefix])
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     pub fn list_notes(&self) -> Result<Vec<NoteSummary>, String> {
         let mut links_map: HashMap<String, Vec<String>> = HashMap::new();
         {

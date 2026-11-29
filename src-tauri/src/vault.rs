@@ -191,7 +191,7 @@ pub fn list_vault_folders(vault_root: &Path) -> Result<Vec<String>, String> {
 
     for entry in WalkDir::new(vault_root)
         .min_depth(1)
-        .max_depth(3)
+        .max_depth(6)
         .follow_links(true)
         .into_iter()
         .filter_entry(|e| {
@@ -217,7 +217,7 @@ pub fn create_vault_folder(vault_root: &Path, folder_name: &str) -> Result<Strin
         .split('/')
         .map(sanitize_filename)
         .filter(|s| !s.is_empty())
-        .take(3)
+        .take(6)
         .collect();
 
     if segments.is_empty() {
@@ -228,6 +228,52 @@ pub fn create_vault_folder(vault_root: &Path, folder_name: &str) -> Result<Strin
     let full = resolve_vault_path(vault_root, &rel)?;
     fs::create_dir_all(&full).map_err(|e| format!("创建分类失败: {}", e))?;
     Ok(rel)
+}
+
+pub fn delete_vault_folder(
+    vault_root: &Path,
+    db: &mut IndexDb,
+    folder_rel: &str,
+) -> Result<(), String> {
+    let clean = folder_rel.trim().trim_matches('/');
+    if clean.is_empty() {
+        return Err("不能删除根目录".to_string());
+    }
+    let full = resolve_vault_path(vault_root, clean)?;
+    if full.exists() {
+        fs::remove_dir_all(&full).map_err(|e| format!("删除分类失败: {}", e))?;
+    }
+    db.delete_folder_entries(clean)?;
+    Ok(())
+}
+
+pub fn rename_vault_folder(
+    vault_root: &Path,
+    db: &mut IndexDb,
+    old_folder_rel: &str,
+    new_name: &str,
+) -> Result<String, String> {
+    let old_clean = old_folder_rel.trim().trim_matches('/');
+    let clean_leaf = sanitize_filename(new_name);
+    if old_clean.is_empty() || clean_leaf.is_empty() {
+        return Err("分类名称不能为空".to_string());
+    }
+    let new_rel = match old_clean.rsplit_once('/') {
+        Some((parent, _)) => format!("{}/{}", parent, clean_leaf),
+        None => clean_leaf,
+    };
+    if new_rel == old_clean {
+        return Ok(new_rel);
+    }
+    let old_full = resolve_vault_path(vault_root, old_clean)?;
+    let new_full = resolve_vault_path(vault_root, &new_rel)?;
+    if new_full.exists() {
+        return Err("目标分类名已存在".to_string());
+    }
+    fs::rename(&old_full, &new_full).map_err(|e| format!("重命名分类失败: {}", e))?;
+    db.delete_folder_entries(old_clean)?;
+    sync_vault_to_index(vault_root, db)?;
+    Ok(new_rel)
 }
 
 pub fn move_note_file(
@@ -340,17 +386,12 @@ pub fn sanitize_filename(name: &str) -> String {
         .to_string()
 }
 
-/// Seeds a fresh empty vault with interconnected starter notes so Wisper shines immediately.
+/// Seeds a brand-new (non-existent) vault directory once; never resurrects deleted starter notes.
 pub fn seed_starter_vault_if_empty(vault_root: &Path) -> Result<(), String> {
-    fs::create_dir_all(vault_root).map_err(|e| e.to_string())?;
-    let has_md = WalkDir::new(vault_root)
-        .into_iter()
-        .flatten()
-        .any(|e| e.path().extension().and_then(|s| s.to_str()) == Some("md"));
-
-    if has_md {
+    if vault_root.exists() {
         return Ok(());
     }
+    fs::create_dir_all(vault_root).map_err(|e| e.to_string())?;
 
     let starter_notes: &[(&str, &str)] = &[
         (
