@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type {
   AiDistillResult,
   AiFeynmanResult,
@@ -210,6 +210,82 @@ export async function pickVaultDirectory(defaultPath?: string): Promise<string |
     title: "选择本地知识库目录",
   });
   return typeof selected === "string" ? selected : null;
+}
+
+export interface AttachmentSavedResult {
+  relPath: string;
+  fileName: string;
+  isImage: boolean;
+}
+
+export async function saveAttachmentBytes(
+  fileName: string,
+  bytes: Uint8Array
+): Promise<AttachmentSavedResult> {
+  return invoke<AttachmentSavedResult>("save_attachment_bytes", {
+    fileName,
+    bytes: Array.from(bytes),
+  });
+}
+
+export async function importAttachmentFile(
+  sourcePath: string
+): Promise<AttachmentSavedResult> {
+  return invoke<AttachmentSavedResult>("import_attachment_file", { sourcePath });
+}
+
+export async function pickAttachmentFiles(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const selected = await openDialog({
+    directory: false,
+    multiple: true,
+    title: "选择要插入的图片或附件",
+  });
+  if (!selected) return [];
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+export async function readVaultAssetDataUrl(
+  assetRef: string,
+  currentNotePath?: string
+): Promise<string> {
+  return invoke<string>("read_vault_asset_data_url", {
+    assetRef,
+    currentNotePath: currentNotePath ?? null,
+  });
+}
+
+export async function openVaultAttachment(
+  assetRef: string,
+  currentNotePath?: string
+): Promise<void> {
+  return invoke<void>("open_vault_attachment", {
+    assetRef,
+    currentNotePath: currentNotePath ?? null,
+  });
+}
+
+export async function saveExportDialog(
+  defaultName: string,
+  filterName: string,
+  extensions: string[]
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const path = await saveDialog({
+    defaultPath: defaultName,
+    filters: [{ name: filterName, extensions }],
+  });
+  return typeof path === "string" ? path : null;
+}
+
+export async function writeExportFile(
+  targetPath: string,
+  bytes: Uint8Array
+): Promise<void> {
+  return invoke<void>("write_export_file", {
+    targetPath,
+    bytes: Array.from(bytes),
+  });
 }
 
 export async function listenVaultChanged(cb: () => void): Promise<UnlistenFn> {

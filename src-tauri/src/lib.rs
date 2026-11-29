@@ -284,6 +284,117 @@ fn move_note(
     vault::move_note_file(&vault_path, &mut guard.db, &path, &target_folder)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AttachmentSavedResult {
+    rel_path: String,
+    file_name: String,
+    is_image: bool,
+}
+
+#[tauri::command]
+fn save_attachment_bytes(
+    state: State<AppState>,
+    file_name: String,
+    bytes: Vec<u8>,
+) -> Result<AttachmentSavedResult, String> {
+    let guard = state.inner.lock().map_err(|e| e.to_string())?;
+    let vault_path = PathBuf::from(&guard.settings.vault_path);
+    let rel_path = vault::save_attachment_bytes(&vault_path, &file_name, &bytes)?;
+    let ext = Path::new(&file_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let is_image = matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "avif"
+    );
+    Ok(AttachmentSavedResult {
+        rel_path,
+        file_name,
+        is_image,
+    })
+}
+
+#[tauri::command]
+fn import_attachment_file(
+    state: State<AppState>,
+    source_path: String,
+) -> Result<AttachmentSavedResult, String> {
+    let guard = state.inner.lock().map_err(|e| e.to_string())?;
+    let vault_path = PathBuf::from(&guard.settings.vault_path);
+    let (rel_path, file_name, is_image) = vault::import_attachment_file(&vault_path, &source_path)?;
+    Ok(AttachmentSavedResult {
+        rel_path,
+        file_name,
+        is_image,
+    })
+}
+
+#[tauri::command]
+fn read_vault_asset_data_url(
+    state: State<AppState>,
+    asset_ref: String,
+    current_note_path: Option<String>,
+) -> Result<String, String> {
+    let guard = state.inner.lock().map_err(|e| e.to_string())?;
+    let vault_path = PathBuf::from(&guard.settings.vault_path);
+    let full = vault::locate_vault_asset(&vault_path, current_note_path.as_deref(), &asset_ref)
+        .ok_or_else(|| format!("未找到资源文件: {}", asset_ref))?;
+    let bytes = fs::read(&full).map_err(|e| format!("读取资源失败: {}", e))?;
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("图片超过 20MB 限制".to_string());
+    }
+    let mime = vault::guess_image_mime(&full);
+    let b64 = vault::encode_base64(&bytes);
+    Ok(format!("data:{};base64,{}", mime, b64))
+}
+
+#[tauri::command]
+fn open_vault_attachment(
+    state: State<AppState>,
+    asset_ref: String,
+    current_note_path: Option<String>,
+) -> Result<(), String> {
+    let guard = state.inner.lock().map_err(|e| e.to_string())?;
+    let vault_path = PathBuf::from(&guard.settings.vault_path);
+    let full = vault::locate_vault_asset(&vault_path, current_note_path.as_deref(), &asset_ref)
+        .ok_or_else(|| format!("未找到附件: {}", asset_ref))?;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(&full)
+            .spawn()
+            .map_err(|e| format!("打开附件失败: {}", e))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &full.to_string_lossy()])
+            .spawn()
+            .map_err(|e| format!("打开附件失败: {}", e))?;
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&full)
+            .spawn()
+            .map_err(|e| format!("打开附件失败: {}", e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn write_export_file(target_path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let path = PathBuf::from(target_path.trim());
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(&path, bytes).map_err(|e| format!("导出文件失败: {}", e))?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn search_notes(
     state: State<'_, AppState>,
@@ -908,6 +1019,11 @@ pub fn run() {
             delete_folder,
             rename_folder,
             move_note,
+            save_attachment_bytes,
+            import_attachment_file,
+            read_vault_asset_data_url,
+            open_vault_attachment,
+            write_export_file,
             search_notes,
             whisper_suggest,
             rebuild_embeddings,

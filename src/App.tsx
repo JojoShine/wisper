@@ -19,9 +19,11 @@ import {
   renameNote,
   saveNote,
   saveSettings,
+  saveExportDialog,
   syncAndListNotes,
   updateMastery,
   whisperSuggest,
+  writeExportFile,
 } from "./api";
 import type {
   AiDistillResult,
@@ -44,6 +46,7 @@ import {
 import { SidebarRight } from "./components/SidebarRight";
 import { SearchModal } from "./components/SearchModal";
 import { SettingsModal } from "./components/SettingsModal";
+import { ShareCardModal } from "./components/ShareCardModal";
 import {
   InteractiveGuide,
   type GuideProgress,
@@ -97,6 +100,8 @@ export function App() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shareCardOpen, setShareCardOpen] = useState(false);
+  const [shareCardExcerpt, setShareCardExcerpt] = useState("");
   const [cmdJOpen, setCmdJOpen] = useState(false);
   const [saveIndicator, setSaveIndicator] = useState<"saved" | "saving">("saved");
 
@@ -672,6 +677,22 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [cmdJOpen, peek, handleCycleMastery]);
 
+  const handleExportMarkdown = useCallback(async () => {
+    const current = activeNoteRef.current;
+    if (!current) return;
+    const defaultName = `${current.title.replace(/[\\/:*?"<>|]/g, "") || "note"}.md`;
+    const target = await saveExportDialog(defaultName, "Markdown", ["md"]);
+    if (!target) return;
+    const bytes = new TextEncoder().encode(current.body);
+    await writeExportFile(target, bytes);
+  }, []);
+
+  const handleOpenShareCard = useCallback((excerpt: string) => {
+    const fallback = activeNoteRef.current?.body.slice(0, 320) ?? "";
+    setShareCardExcerpt(excerpt.trim() || fallback);
+    setShareCardOpen(true);
+  }, []);
+
   const startResize = useCallback(
     (side: "left" | "right", startEvent: React.MouseEvent) => {
       startEvent.preventDefault();
@@ -784,6 +805,8 @@ export function App() {
         onToggleCmdJ={() => setCmdJOpen((p) => !p)}
         onCloseCmdJ={() => setCmdJOpen(false)}
         onSelectAiAction={handleSelectAiAction}
+        onExportMarkdown={handleExportMarkdown}
+        onOpenShareCard={handleOpenShareCard}
         onToggleLeft={() => setLeftCollapsed((p) => !p)}
         onToggleRight={() => setRightCollapsed((p) => !p)}
         onRequestPeek={handleRequestPeek}
@@ -862,6 +885,14 @@ export function App() {
         settings={settings}
         onClose={() => setSettingsOpen(false)}
         onSave={handleSaveSettings}
+      />
+
+      <ShareCardModal
+        open={shareCardOpen}
+        noteTitle={activeNote?.title ?? ""}
+        noteFolder={activeNote?.folder ?? ""}
+        initialExcerpt={shareCardExcerpt}
+        onClose={() => setShareCardOpen(false)}
       />
 
       <InteractiveGuide

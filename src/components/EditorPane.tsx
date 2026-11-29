@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from "react";
 import {
   EditorState,
   StateEffect,
@@ -22,11 +22,15 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   AlignLeft,
+  FileText,
   HelpCircle,
+  Image as ImageIcon,
   PanelLeft,
   PanelRight,
+  Paperclip,
   PenLine,
   Search,
+  Share,
   Sparkles,
 } from "lucide-react";
 import type {
@@ -34,12 +38,19 @@ import type {
   NoteDocument,
   NoteSummary,
 } from "../types";
-import { isMacPlatform } from "../api";
+import {
+  importAttachmentFile,
+  isMacPlatform,
+  openVaultAttachment,
+  pickAttachmentFiles,
+  saveAttachmentBytes,
+} from "../api";
 import { MasteryIcon, masteryLabel } from "./MasteryIcon";
 import {
   appleEditorTheme,
   markdownLivePreviewField,
   refreshThemeEffect,
+  setCurrentNotePathForAssets,
 } from "../editor/markdownLivePreview";
 
 export interface PeekState {
@@ -56,6 +67,7 @@ export interface EditorPaneHandle {
   insertTextAtCursor: (text: string) => void;
   triggerPeekAtCursor: () => string | null;
   getCursorPos: () => number;
+  getSelectionOrParagraph: () => string;
 }
 
 interface EditorPaneProps {
@@ -73,6 +85,8 @@ interface EditorPaneProps {
   onToggleCmdJ: () => void;
   onCloseCmdJ: () => void;
   onSelectAiAction: (mode: AiSubMode) => void;
+  onExportMarkdown: () => void;
+  onOpenShareCard: (excerpt: string) => void;
   onToggleLeft: () => void;
   onToggleRight: () => void;
   onRequestPeek: (targetTitle: string, anchorPos: number) => void;
@@ -361,6 +375,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
       onToggleCmdJ,
       onCloseCmdJ,
       onSelectAiAction,
+      onExportMarkdown,
+      onOpenShareCard,
       onToggleLeft,
       onToggleRight,
       onRequestPeek,
@@ -371,10 +387,14 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
     },
     ref
   ) {
+    const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const [shareMenuOpen, setShareMenuOpen] = useState(false);
     const allNotesRef = useRef(allNotes);
     allNotesRef.current = allNotes;
+    const notePathRef = useRef(note?.path);
+    notePathRef.current = note?.path;
 
     const latestCallbacksRef = useRef({
       onBodyChange,
@@ -443,11 +463,59 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
       getCursorPos() {
         return viewRef.current?.state.selection.main.head ?? 0;
       },
+      getSelectionOrParagraph() {
+        const view = viewRef.current;
+        if (!view) return "";
+        const sel = view.state.selection.main;
+        if (!sel.empty) {
+          return view.state.doc.sliceString(sel.from, sel.to).trim();
+        }
+        return getParagraphAroundPos(view.state, sel.head);
+      },
     }));
+
+    const insertMarkdownAt = (view: EditorView, text: string, pos?: number) => {
+      const insertPos = pos ?? view.state.selection.main.head;
+      view.dispatch({
+        changes: { from: insertPos, to: insertPos, insert: text },
+        selection: { anchor: insertPos + text.length },
+      });
+      view.focus();
+    };
+
+    const handlePickAttachments = async () => {
+      const view = viewRef.current;
+      if (!view) return;
+      const paths = await pickAttachmentFiles();
+      if (paths.length === 0) return;
+      const snippets: string[] = [];
+      for (const p of paths) {
+        try {
+          const saved = await importAttachmentFile(p);
+          snippets.push(
+            saved.isImage
+              ? `\n![${saved.fileName}](${saved.relPath})\n`
+              : `[${saved.fileName}](${saved.relPath})`
+          );
+        } catch (err) {
+          console.error("Import attachment failed:", err);
+        }
+      }
+      if (snippets.length > 0) {
+        insertMarkdownAt(view, snippets.join("\n"));
+      }
+    };
 
     // Mount / switch CodeMirror document when active note path changes
     useEffect(() => {
       if (!containerRef.current || !note) return;
+
+      // Always reset scroll position to exact top when opening a note
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+      setCurrentNotePathForAssets(note.path);
+      setShareMenuOpen(false);
 
       const wikilinkCompletion = (
         context: CompletionContext
@@ -558,10 +626,47 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
                   return true;
                 }
               }
+              const attEl = target?.closest?.("[data-local-attachment]") as HTMLElement | null;
+              if (attEl) {
+                const assetRef = attEl.getAttribute("data-local-attachment");
+                if (assetRef) {
+                  openVaultAttachment(assetRef, notePathRef.current).catch((err) =>
+                    console.error("Open attachment failed:", err)
+                  );
+                  return true;
+                }
+              }
               return false;
             },
+            paste: (event, view) => {
+              const items = event.clipboardData?.items;
+              if (!items) return false;
+              const imageFiles: File[] = [];
+              for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                if (item.kind === "file" && item.type.startsWith("image/")) {
+                  const f = item.getAsFile();
+                  if (f) imageFiles.push(f);
+                }
+              }
+              if (imageFiles.length === 0) return false;
+              event.preventDefault();
+              (async () => {
+                for (const file of imageFiles) {
+                  const buf = new Uint8Array(await file.arrayBuffer());
+                  const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+                  const name = file.name && file.name !== "image.png" ? file.name : `image.${ext}`;
+                  const saved = await saveAttachmentBytes(name, buf);
+                  insertMarkdownAt(view, `\n![${saved.fileName}](${saved.relPath})\n`);
+                }
+              })().catch((err) => console.error("Paste image failed:", err));
+              return true;
+            },
             dragover: (event) => {
-              if (event.dataTransfer?.types.includes("application/x-wisper-link")) {
+              if (
+                event.dataTransfer?.types.includes("application/x-wisper-link") ||
+                event.dataTransfer?.types.includes("Files")
+              ) {
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "copy";
                 return true;
@@ -575,12 +680,31 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
                 const dropPos =
                   view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
                   view.state.selection.main.head;
-                const insert = `[[${linkTitle}]]`;
-                view.dispatch({
-                  changes: { from: dropPos, to: dropPos, insert },
-                  selection: { anchor: dropPos + insert.length },
-                });
-                view.focus();
+                insertMarkdownAt(view, `[[${linkTitle}]]`, dropPos);
+                return true;
+              }
+              const droppedFiles = event.dataTransfer?.files;
+              if (droppedFiles && droppedFiles.length > 0) {
+                event.preventDefault();
+                const dropPos =
+                  view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
+                  view.state.selection.main.head;
+                const filesArr = Array.from(droppedFiles);
+                (async () => {
+                  const parts: string[] = [];
+                  for (const file of filesArr) {
+                    const buf = new Uint8Array(await file.arrayBuffer());
+                    const saved = await saveAttachmentBytes(file.name || "attachment", buf);
+                    parts.push(
+                      saved.isImage
+                        ? `\n![${saved.fileName}](${saved.relPath})\n`
+                        : `[${saved.fileName}](${saved.relPath})`
+                    );
+                  }
+                  if (parts.length > 0) {
+                    insertMarkdownAt(view, parts.join("\n"), dropPos);
+                  }
+                })().catch((err) => console.error("Drop attachment failed:", err));
                 return true;
               }
               return false;
@@ -710,10 +834,38 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
           </div>
 
           <div className="flex items-center gap-1 shrink-0 relative">
+            {note && (
+              <>
+                <button
+                  onClick={handlePickAttachments}
+                  title="插入图片或附件（自动存至 assets 目录，也支持直接 ⌘V 贴图）"
+                  className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--w-hover)] cursor-pointer"
+                  style={{ color: "var(--w-text-3)" }}
+                >
+                  <Paperclip size={13.5} strokeWidth={1.5} />
+                </button>
+
+                <button
+                  onClick={() => {
+                    onCloseCmdJ();
+                    setShareMenuOpen((p) => !p);
+                  }}
+                  title="分享整篇笔记 (.md) 或概念卡片 (.png)"
+                  className="w-6 h-6 rounded-md flex items-center justify-center transition-colors hover:bg-[var(--w-hover)] cursor-pointer"
+                  style={{
+                    color: shareMenuOpen ? "var(--w-text)" : "var(--w-text-3)",
+                    background: shareMenuOpen ? "var(--w-active)" : undefined,
+                  }}
+                >
+                  <Share size={13.5} strokeWidth={1.5} />
+                </button>
+              </>
+            )}
+
             <button
               onClick={onOpenSearch}
               title={isMac ? "全局混合检索 (⌘K)" : "全局混合检索 (Ctrl+K)"}
-              className="h-[26px] px-2.5 rounded-md flex items-center gap-1.5 text-[11.5px] transition-colors hover:bg-[var(--w-hover)]"
+              className="h-[26px] px-2.5 rounded-md flex items-center gap-1.5 text-[11.5px] transition-colors hover:bg-[var(--w-hover)] cursor-pointer"
               style={{ color: "var(--w-text-3)" }}
             >
               <Search size={13} strokeWidth={1.5} />
@@ -723,9 +875,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
             </button>
 
             <button
-              onClick={onToggleCmdJ}
+              onClick={() => {
+                setShareMenuOpen(false);
+                onToggleCmdJ();
+              }}
               title={isMac ? "AI 学习指令 (⌘J)" : "AI 学习指令 (Ctrl+J)"}
-              className="h-[26px] px-2 rounded-md flex items-center gap-1 text-[11.5px] transition-colors hover:bg-[var(--w-hover)]"
+              className="h-[26px] px-2 rounded-md flex items-center gap-1 text-[11.5px] transition-colors hover:bg-[var(--w-hover)] cursor-pointer"
               style={{
                 color: cmdJOpen ? "var(--w-accent)" : "var(--w-text-3)",
                 background: cmdJOpen ? "var(--w-accent-soft)" : undefined,
@@ -741,11 +896,92 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
               <button
                 onClick={onToggleRight}
                 title={isMac ? "展开低语面板 (⌘])" : "展开低语面板 (Ctrl+])"}
-                className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-[var(--w-hover)] ml-0.5"
+                className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-[var(--w-hover)] ml-0.5 cursor-pointer"
                 style={{ color: "var(--w-text-3)" }}
               >
                 <PanelRight size={14} strokeWidth={1.5} />
               </button>
+            )}
+
+            {/* Share Popover Menu */}
+            {shareMenuOpen && (
+              <div
+                className="w-popover absolute right-0 top-[34px] z-30 w-[240px] rounded-[10px] p-1.5"
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="px-2.5 py-1 text-[11px]"
+                  style={{ color: "var(--w-text-3)" }}
+                >
+                  分享与导出
+                </div>
+                <div className="space-y-0.5 mt-0.5">
+                  <button
+                    onClick={() => {
+                      setShareMenuOpen(false);
+                      onExportMarkdown();
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-[7px] flex items-start gap-2.5 transition-colors hover:bg-[var(--w-hover)] cursor-pointer"
+                  >
+                    <FileText
+                      size={14}
+                      strokeWidth={1.5}
+                      className="mt-0.5 shrink-0"
+                      style={{ color: "var(--w-text-3)" }}
+                    />
+                    <div>
+                      <div
+                        className="text-[12.5px] font-medium"
+                        style={{ color: "var(--w-text)" }}
+                      >
+                        导出整篇笔记 (.md)
+                      </div>
+                      <div
+                        className="text-[11px]"
+                        style={{ color: "var(--w-text-3)" }}
+                      >
+                        保存为标准 Markdown 文件
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShareMenuOpen(false);
+                      const view = viewRef.current;
+                      let excerpt = "";
+                      if (view) {
+                        const sel = view.state.selection.main;
+                        excerpt = !sel.empty
+                          ? view.state.doc.sliceString(sel.from, sel.to).trim()
+                          : getParagraphAroundPos(view.state, sel.head);
+                      }
+                      onOpenShareCard(excerpt);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-[7px] flex items-start gap-2.5 transition-colors hover:bg-[var(--w-hover)] cursor-pointer"
+                  >
+                    <ImageIcon
+                      size={14}
+                      strokeWidth={1.5}
+                      className="mt-0.5 shrink-0"
+                      style={{ color: "var(--w-text-3)" }}
+                    />
+                    <div>
+                      <div
+                        className="text-[12.5px] font-medium"
+                        style={{ color: "var(--w-text)" }}
+                      >
+                        生成概念分享图 (.png)
+                      </div>
+                      <div
+                        className="text-[11px]"
+                        style={{ color: "var(--w-text-3)" }}
+                      >
+                        截取选中片段或当前段落
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* Floating Cmd + J AI Learning Command Popover */}
@@ -874,9 +1110,11 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
 
         {/* Centered Editorial Canvas with Generous Apple Whitespace */}
         <div
+          ref={scrollContainerRef}
           className="flex-1 overflow-y-auto px-12 md:px-16 pt-7 pb-12"
           onClick={() => {
             if (cmdJOpen) onCloseCmdJ();
+            if (shareMenuOpen) setShareMenuOpen(false);
           }}
         >
           {!note ? (

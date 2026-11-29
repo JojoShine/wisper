@@ -12,8 +12,16 @@ import {
 } from "@codemirror/view";
 import katex from "katex";
 import mermaid from "mermaid";
+import { readVaultAssetDataUrl } from "../api";
 
 export const refreshThemeEffect = StateEffect.define<string>();
+
+let currentNotePathForAssets: string | undefined;
+export function setCurrentNotePathForAssets(notePath?: string) {
+  currentNotePathForAssets = notePath;
+}
+
+const imageDataUrlCache = new Map<string, string>();
 
 let mermaidSeq = 0;
 let lastMermaidTheme = "";
@@ -114,6 +122,64 @@ class HrWidget extends WidgetType {
     const hr = document.createElement("hr");
     hr.className = "w-md-hr";
     return hr;
+  }
+}
+
+class ImageBlockWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+    readonly from: number
+  ) {
+    super();
+  }
+  eq(other: ImageBlockWidget) {
+    return other.src === this.src && other.alt === this.alt;
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement("div");
+    wrap.className = "w-md-image-wrap";
+
+    const img = document.createElement("img");
+    img.className = "w-md-image";
+    img.alt = this.alt || this.src;
+    img.title = "点击编辑图片 Markdown 源码";
+
+    const isRemote = /^https?:\/\/|^data:/i.test(this.src);
+    if (isRemote) {
+      img.src = this.src;
+    } else {
+      const cacheKey = `${currentNotePathForAssets ?? ""}::${this.src}`;
+      const cached = imageDataUrlCache.get(cacheKey);
+      if (cached) {
+        img.src = cached;
+      } else {
+        img.style.minHeight = "64px";
+        readVaultAssetDataUrl(this.src, currentNotePathForAssets)
+          .then((dataUrl) => {
+            imageDataUrlCache.set(cacheKey, dataUrl);
+            img.src = dataUrl;
+          })
+          .catch(() => {
+            wrap.innerHTML = `<div class="text-[12px] px-3 py-2 rounded-lg w-hairline" style="color:var(--w-text-3);background:var(--w-surface)">未找到本地图片：${this.src}</div>`;
+          });
+      }
+    }
+
+    img.onmousedown = (e) => {
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: this.from + 2 } });
+      view.focus();
+    };
+
+    wrap.appendChild(img);
+    if (this.alt && this.alt !== "image") {
+      const cap = document.createElement("span");
+      cap.className = "w-md-image-caption";
+      cap.textContent = this.alt;
+      wrap.appendChild(cap);
+    }
+    return wrap;
   }
 }
 
@@ -381,31 +447,30 @@ function addInlineDecorations(
     }
   }
 
-  // 4. External Links [text](url)
-  const linkRe = /(?<!\!)\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
+  // 4. Markdown Links: External [text](https://...) OR Local Attachment [text](assets/file.pdf)
+  const linkRe = /(?<!\!)\[([^\]\n]+)\]\(([^)\n]+)\)/g;
   while ((m = linkRe.exec(text)) !== null) {
     const s = lineFrom + m.index;
     const e = s + m[0].length;
     const labelEnd = s + 1 + m[1].length;
     if (!isFree(s, e)) continue;
     claim(s, e);
-    const url = m[2];
+    const target = m[2].trim();
+    const isRemote = /^https?:\/\//i.test(target);
+    const cls = isRemote ? "cm-md-link" : "cm-md-attachment";
+    const attrs: Record<string, string> = isRemote
+      ? { "data-external-link": target }
+      : { "data-local-attachment": target };
     if (lineActive || selectionOverlaps(state, s, e)) {
       decos.push(Decoration.mark({ class: "cm-md-syntax" }).range(s, s + 1));
       decos.push(
-        Decoration.mark({
-          class: "cm-md-link",
-          attributes: { "data-external-link": url },
-        }).range(s + 1, labelEnd)
+        Decoration.mark({ class: cls, attributes: attrs }).range(s + 1, labelEnd)
       );
       decos.push(Decoration.mark({ class: "cm-md-syntax" }).range(labelEnd, e));
     } else {
       decos.push(Decoration.replace({}).range(s, s + 1));
       decos.push(
-        Decoration.mark({
-          class: "cm-md-link",
-          attributes: { "data-external-link": url },
-        }).range(s + 1, labelEnd)
+        Decoration.mark({ class: cls, attributes: attrs }).range(s + 1, labelEnd)
       );
       decos.push(Decoration.replace({}).range(labelEnd, e));
     }
@@ -646,6 +711,43 @@ function buildLivePreviewDecorations(state: EditorState): DecorationSet {
     }
 
     const lineActive = selectionOverlaps(state, line.from, line.to);
+
+    // 3.5 Standalone Image Line: ![alt](src) or Obsidian ![[image.png]]
+    if (!lineActive) {
+      const mdImgMatch = /^!\[([^\]\n]*)\]\(([^)\n]+)\)$/.exec(trimmed);
+      if (mdImgMatch) {
+        decos.push(
+          Decoration.replace({
+            widget: new ImageBlockWidget(
+              mdImgMatch[2].trim(),
+              mdImgMatch[1].trim(),
+              line.from
+            ),
+            block: true,
+          }).range(line.from, line.to)
+        );
+        lineNo++;
+        continue;
+      }
+      const obsImgMatch = /^!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]$/.exec(trimmed);
+      if (
+        obsImgMatch &&
+        /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(obsImgMatch[1].trim())
+      ) {
+        decos.push(
+          Decoration.replace({
+            widget: new ImageBlockWidget(
+              obsImgMatch[1].trim(),
+              (obsImgMatch[2] || "").trim(),
+              line.from
+            ),
+            block: true,
+          }).range(line.from, line.to)
+        );
+        lineNo++;
+        continue;
+      }
+    }
 
     // 4. Horizontal Rule (--- / *** / ___)
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed) && !lineActive) {

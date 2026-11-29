@@ -55,7 +55,7 @@ pub fn sync_vault_to_index(vault_root: &Path, db: &mut IndexDb) -> Result<usize,
         .into_iter()
         .filter_entry(|e| {
             let name = e.file_name().to_string_lossy();
-            !name.starts_with('.')
+            !name.starts_with('.') && name != "assets"
         })
         .flatten()
     {
@@ -196,7 +196,7 @@ pub fn list_vault_folders(vault_root: &Path) -> Result<Vec<String>, String> {
         .into_iter()
         .filter_entry(|e| {
             let name = e.file_name().to_string_lossy();
-            !name.starts_with('.')
+            !name.starts_with('.') && name != "assets"
         })
         .flatten()
     {
@@ -384,6 +384,158 @@ pub fn sanitize_filename(name: &str) -> String {
         .collect::<String>()
         .trim()
         .to_string()
+}
+
+pub fn save_attachment_bytes(
+    vault_root: &Path,
+    original_name: &str,
+    bytes: &[u8],
+) -> Result<String, String> {
+    let assets_dir = vault_root.join("assets");
+    fs::create_dir_all(&assets_dir).map_err(|e| format!("创建资源目录失败: {}", e))?;
+
+    let clean = sanitize_filename(original_name);
+    let clean = if clean.is_empty() {
+        "attachment.bin".to_string()
+    } else {
+        clean
+    };
+    let ts = Utc::now().format("%Y%m%d-%H%M%S").to_string();
+    let mut candidate = format!("{}-{}", ts, clean);
+    let mut full = assets_dir.join(&candidate);
+    let mut seq = 1usize;
+    while full.exists() {
+        candidate = format!("{}-{}-{}", ts, seq, clean);
+        full = assets_dir.join(&candidate);
+        seq += 1;
+    }
+
+    fs::write(&full, bytes).map_err(|e| format!("保存资源文件失败: {}", e))?;
+    Ok(format!("assets/{}", candidate))
+}
+
+pub fn import_attachment_file(
+    vault_root: &Path,
+    source_path: &str,
+) -> Result<(String, String, bool), String> {
+    let src = PathBuf::from(source_path);
+    if !src.exists() || !src.is_file() {
+        return Err("源文件不存在".to_string());
+    }
+    let file_name = src
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "attachment".to_string());
+    let bytes = fs::read(&src).map_err(|e| format!("读取源文件失败: {}", e))?;
+    let rel_path = save_attachment_bytes(vault_root, &file_name, &bytes)?;
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let is_image = matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "avif"
+    );
+    Ok((rel_path, file_name, is_image))
+}
+
+/// Resolves an image/attachment path relative to the current note, vault root, `assets/`, or anywhere in the vault.
+pub fn locate_vault_asset(
+    vault_root: &Path,
+    current_note_rel: Option<&str>,
+    asset_ref: &str,
+) -> Option<PathBuf> {
+    let cleaned = asset_ref.trim().trim_start_matches("./");
+    if cleaned.is_empty() || cleaned.contains("..") {
+        return None;
+    }
+
+    // 1. Direct relative to vault root (e.g. `assets/foo.png`)
+    if let Ok(direct) = resolve_vault_path(vault_root, cleaned) {
+        if direct.is_file() {
+            return Some(direct);
+        }
+    }
+
+    // 2. Relative to current note's parent folder
+    if let Some(note_rel) = current_note_rel {
+        let (_, folder) = split_title_and_folder(note_rel);
+        if !folder.is_empty() {
+            let joined = format!("{}/{}", folder, cleaned);
+            if let Ok(p) = resolve_vault_path(vault_root, &joined) {
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+
+    // 3. Inside `<vault>/assets/<name>`
+    let in_assets = vault_root.join("assets").join(cleaned);
+    if in_assets.is_file() {
+        return Some(in_assets);
+    }
+
+    // 4. Fallback filename search across vault (supports Obsidian `![[Pasted image.png]]`)
+    let target_name = Path::new(cleaned).file_name()?.to_string_lossy().to_lowercase();
+    for entry in WalkDir::new(vault_root)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .flatten()
+    {
+        if entry.file_type().is_file()
+            && entry.file_name().to_string_lossy().to_lowercase() == target_name
+        {
+            return Some(entry.path().to_path_buf());
+        }
+    }
+
+    None
+}
+
+pub fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+pub fn guess_image_mime(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase()
+        .as_str()
+    {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Seeds a brand-new (non-existent) vault directory once; never resurrects deleted starter notes.
