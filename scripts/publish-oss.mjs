@@ -110,7 +110,7 @@ async function withRetry(label, fn, attempts = 3) {
   throw lastErr;
 }
 
-async function putImmutable(key, bytes, contentType) {
+async function putImmutable(key, bytes, contentType, filePath = null) {
   let exists = false;
   try {
     await withRetry(`head ${key}`, () => client.head(key));
@@ -126,26 +126,55 @@ async function putImmutable(key, bytes, contentType) {
     console.log(`Skipped identical existing object: ${key}`);
     return;
   }
-  await withRetry(`put ${key}`, () =>
-    client.put(key, bytes, {
-      timeout: 300000,
-      headers: {
-        "x-oss-forbid-overwrite": "true",
-        ...(publicRead ? { "x-oss-object-acl": "public-read" } : {}),
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "Content-Type": contentType,
-      },
-    })
-  );
+
+  const headers = {
+    ...(publicRead ? { "x-oss-object-acl": "public-read" } : {}),
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "Content-Type": contentType,
+  };
+
+  if (filePath && bytes.length > 1024 * 1024) {
+    let checkpoint;
+    await withRetry(
+      `multipartUpload ${key}`,
+      () =>
+        client.multipartUpload(key, filePath, {
+          parallel: 3,
+          partSize: 1024 * 1024,
+          timeout: 120000,
+          checkpoint,
+          headers,
+          progress(p, cpt) {
+            checkpoint = cpt;
+            if (p === 1 || Math.round(p * 100) % 25 === 0) {
+              console.log(`  [${key}] ${Math.round(p * 100)}%`);
+            }
+          },
+        }),
+      6
+    );
+  } else {
+    await withRetry(`put ${key}`, () =>
+      client.put(key, bytes, {
+        timeout: 180000,
+        headers: {
+          "x-oss-forbid-overwrite": "true",
+          ...headers,
+        },
+      })
+    );
+  }
   console.log(`Uploaded immutable object: ${key} (${bytes.length} bytes)`);
 }
 
 for (const asset of assets) {
-  const bytes = readFileSync(join(directory, asset.filename));
+  const fullPath = join(directory, asset.filename);
+  const bytes = readFileSync(fullPath);
   await putImmutable(
     `${ossPrefix}/${version}/${asset.filename}`,
     bytes,
-    "application/octet-stream"
+    "application/octet-stream",
+    fullPath
   );
 }
 
