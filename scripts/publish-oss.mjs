@@ -91,32 +91,52 @@ const client = new OSS({
   accessKeyId: process.env.OSS_ACCESS_KEY_ID,
   accessKeySecret: process.env.OSS_ACCESS_KEY_SECRET,
   secure: endpointUrl.protocol === "https:",
+  timeout: 300000,
 });
+
+async function withRetry(label, fn, attempts = 3) {
+  let lastErr;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (i < attempts) {
+        console.warn(`[retry ${i}/${attempts - 1}] ${label}: ${err?.message || err}`);
+        await new Promise((r) => setTimeout(r, 3000 * i));
+      }
+    }
+  }
+  throw lastErr;
+}
 
 async function putImmutable(key, bytes, contentType) {
   let exists = false;
   try {
-    await client.head(key);
+    await withRetry(`head ${key}`, () => client.head(key));
     exists = true;
   } catch (err) {
     if (err?.status !== 404) throw err;
   }
   if (exists) {
-    const existing = Buffer.from((await client.get(key)).content);
+    const existing = Buffer.from((await withRetry(`get ${key}`, () => client.get(key))).content);
     if (!existing.equals(bytes)) {
       throw new Error(`Versioned object already exists with different content: ${key}`);
     }
     console.log(`Skipped identical existing object: ${key}`);
     return;
   }
-  await client.put(key, bytes, {
-    headers: {
-      "x-oss-forbid-overwrite": "true",
-      ...(publicRead ? { "x-oss-object-acl": "public-read" } : {}),
-      "Cache-Control": "public, max-age=31536000, immutable",
-      "Content-Type": contentType,
-    },
-  });
+  await withRetry(`put ${key}`, () =>
+    client.put(key, bytes, {
+      timeout: 300000,
+      headers: {
+        "x-oss-forbid-overwrite": "true",
+        ...(publicRead ? { "x-oss-object-acl": "public-read" } : {}),
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": contentType,
+      },
+    })
+  );
   console.log(`Uploaded immutable object: ${key} (${bytes.length} bytes)`);
 }
 
@@ -138,11 +158,14 @@ await putImmutable(
 
 // Publish latest.json pointer last so clients never observe a partial release
 const latestKey = `${ossPrefix}/latest.json`;
-await client.put(latestKey, manifestBytes, {
-  headers: {
-    ...(publicRead ? { "x-oss-object-acl": "public-read" } : {}),
-    "Cache-Control": "public, max-age=60",
-    "Content-Type": "application/json; charset=utf-8",
-  },
-});
+await withRetry(`put ${latestKey}`, () =>
+  client.put(latestKey, manifestBytes, {
+    timeout: 120000,
+    headers: {
+      ...(publicRead ? { "x-oss-object-acl": "public-read" } : {}),
+      "Cache-Control": "public, max-age=60",
+      "Content-Type": "application/json; charset=utf-8",
+    },
+  })
+);
 console.log(`Updated latest release pointer: ${downloadOrigin}/${latestKey}`);
