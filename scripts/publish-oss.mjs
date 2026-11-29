@@ -100,6 +100,7 @@ async function withRetry(label, fn, attempts = 3) {
     try {
       return await fn();
     } catch (err) {
+      if (err?.status === 404) throw err;
       lastErr = err;
       if (i < attempts) {
         console.warn(`[retry ${i}/${attempts - 1}] ${label}: ${err?.message || err}`);
