@@ -75,6 +75,23 @@ export function App() {
 
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [leftWidth, setLeftWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("wisper_left_width"));
+      return Number.isFinite(saved) && saved >= 180 && saved <= 480 ? saved : 252;
+    } catch {
+      return 252;
+    }
+  });
+  const [rightWidth, setRightWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("wisper_right_width"));
+      return Number.isFinite(saved) && saved >= 220 && saved <= 500 ? saved : 276;
+    } catch {
+      return 276;
+    }
+  });
+  const [draggingSide, setDraggingSide] = useState<"left" | "right" | null>(null);
   const [rightTab, setRightTab] = useState<RightPanelTab>("whisper");
   const [aiMode, setAiMode] = useState<AiSubMode>("feynman");
 
@@ -655,36 +672,95 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [cmdJOpen, peek, handleCycleMastery]);
 
+  const startResize = useCallback(
+    (side: "left" | "right", startEvent: React.MouseEvent) => {
+      startEvent.preventDefault();
+      const startX = startEvent.clientX;
+      const initialWidth = side === "left" ? leftWidth : rightWidth;
+      setDraggingSide(side);
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      let latest = initialWidth;
+      const onMove = (e: MouseEvent) => {
+        const delta = e.clientX - startX;
+        if (side === "left") {
+          latest = Math.min(480, Math.max(180, initialWidth + delta));
+          setLeftWidth(latest);
+        } else {
+          latest = Math.min(500, Math.max(220, initialWidth - delta));
+          setRightWidth(latest);
+        }
+      };
+
+      const onUp = () => {
+        setDraggingSide(null);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        try {
+          localStorage.setItem(
+            side === "left" ? "wisper_left_width" : "wisper_right_width",
+            String(Math.round(latest))
+          );
+        } catch {
+          // ignore
+        }
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [leftWidth, rightWidth]
+  );
+
   const vaultName =
     settings.vaultPath.split(/[\\/]/).filter(Boolean).pop() ?? "Wisper Vault";
 
   return (
     <div className="h-screen w-screen flex overflow-hidden">
       {!leftCollapsed && (
-        <SidebarLeft
-          notes={notes}
-          folders={folders}
-          activePath={activeNote?.path ?? null}
-          activeFolder={activeNote?.folder ?? ""}
-          filter={filter}
-          vaultName={vaultName}
-          onFilterChange={setFilter}
-          onSelectNote={openNoteByPath}
-          onCycleMastery={handleCycleMastery}
-          onCreateNote={handleCreateNote}
-          onCreateFolder={handleCreateFolder}
-          onDeleteFolder={handleDeleteFolder}
-          onRenameFolder={handleRenameFolder}
-          onMoveNote={handleMoveNote}
-          onRenameNote={handleRenameNote}
-          onDeleteNote={handleDeleteNote}
-          onCollapse={() => setLeftCollapsed(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenGuide={() => {
-            setGuideStep(0);
-            setGuideOpen(true);
-          }}
-        />
+        <>
+          <SidebarLeft
+            width={leftWidth}
+            notes={notes}
+            folders={folders}
+            activePath={activeNote?.path ?? null}
+            activeFolder={activeNote?.folder ?? ""}
+            filter={filter}
+            vaultName={vaultName}
+            onFilterChange={setFilter}
+            onSelectNote={openNoteByPath}
+            onCycleMastery={handleCycleMastery}
+            onCreateNote={handleCreateNote}
+            onCreateFolder={handleCreateFolder}
+            onDeleteFolder={handleDeleteFolder}
+            onRenameFolder={handleRenameFolder}
+            onMoveNote={handleMoveNote}
+            onRenameNote={handleRenameNote}
+            onDeleteNote={handleDeleteNote}
+            onCollapse={() => setLeftCollapsed(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenGuide={() => {
+              setGuideStep(0);
+              setGuideOpen(true);
+            }}
+          />
+          <div className="w-resizer">
+            <div
+              onMouseDown={(e) => startResize("left", e)}
+              onDoubleClick={() => {
+                setLeftWidth(252);
+                try {
+                  localStorage.setItem("wisper_left_width", "252");
+                } catch {}
+              }}
+              title="拖拽调整左侧目录宽度（双击恢复默认）"
+              className={`w-resizer-hit ${draggingSide === "left" ? "dragging" : ""}`}
+            />
+          </div>
+        </>
       )}
 
       <EditorPane
@@ -718,8 +794,23 @@ export function App() {
       />
 
       {!rightCollapsed && (
-        <SidebarRight
-          activeTab={rightTab}
+        <>
+          <div className="w-resizer">
+            <div
+              onMouseDown={(e) => startResize("right", e)}
+              onDoubleClick={() => {
+                setRightWidth(276);
+                try {
+                  localStorage.setItem("wisper_right_width", "276");
+                } catch {}
+              }}
+              title="拖拽调整右侧面板宽度（双击恢复默认）"
+              className={`w-resizer-hit ${draggingSide === "right" ? "dragging" : ""}`}
+            />
+          </div>
+          <SidebarRight
+            width={rightWidth}
+            activeTab={rightTab}
           aiMode={aiMode}
           onTabChange={(tab) => {
             setRightTab(tab);
@@ -747,8 +838,9 @@ export function App() {
           onCreateBlindspotLink={handleCreateBlindspotLink}
           createdBlindspots={createdBlindspots}
           onUpdateCurrentMastery={handleUpdateCurrentMastery}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </>
       )}
 
       <SearchModal

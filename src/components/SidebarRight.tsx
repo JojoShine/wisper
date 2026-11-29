@@ -14,6 +14,7 @@ import { isMacPlatform } from "../api";
 import { MasteryIcon, masteryLabel } from "./MasteryIcon";
 
 interface SidebarRightProps {
+  width: number;
   activeTab: RightPanelTab;
   aiMode: AiSubMode;
   onTabChange: (tab: RightPanelTab) => void;
@@ -46,6 +47,7 @@ interface HeadingItem {
 }
 
 export function SidebarRight({
+  width,
   activeTab,
   aiMode,
   onTabChange,
@@ -101,7 +103,10 @@ export function SidebarRight({
   };
 
   return (
-    <aside className="w-right w-[268px] shrink-0 flex flex-col select-none h-full">
+    <aside
+      style={{ width }}
+      className="w-right shrink-0 flex flex-col select-none h-full"
+    >
       {/* Top Segmented Control */}
       <div
         data-tauri-drag-region

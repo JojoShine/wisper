@@ -14,6 +14,7 @@ import { isMacPlatform } from "../api";
 import { MasteryIcon, masteryLabel } from "./MasteryIcon";
 
 interface SidebarLeftProps {
+  width: number;
   notes: NoteSummary[];
   folders: string[];
   activePath: string | null;
@@ -116,6 +117,7 @@ function buildFolderTree(
 }
 
 export function SidebarLeft({
+  width,
   notes,
   folders,
   activePath,
@@ -475,7 +477,10 @@ export function SidebarLeft({
   };
 
   return (
-    <aside className="w-sidebar w-[236px] shrink-0 flex flex-col select-none h-full">
+    <aside
+      style={{ width }}
+      className="w-sidebar shrink-0 flex flex-col select-none h-full"
+    >
       {/* Unified Frameless Drag Header (clears macOS traffic lights) */}
       <div
         data-tauri-drag-region

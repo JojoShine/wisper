@@ -126,6 +126,40 @@ textarea {
   border-left: 0.5px solid var(--w-border);
 }
 
+.w-resizer {
+  position: relative;
+  width: 0;
+  flex-shrink: 0;
+  z-index: 25;
+}
+
+.w-resizer-hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  display: flex;
+  justify-content: center;
+}
+
+.w-resizer-hit::after {
+  content: "";
+  width: 1.5px;
+  height: 100%;
+  background: transparent;
+  transition: background 140ms ease;
+}
+
+.w-resizer-hit:hover::after {
+  background: var(--w-border-strong);
+}
+
+.w-resizer-hit.dragging::after {
+  background: var(--w-accent);
+}
+
 .w-hairline {
   border: 0.5px solid var(--w-border);
 }
