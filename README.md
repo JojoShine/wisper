@@ -22,7 +22,7 @@ pnpm tauri dev
 
 仓库已配置双平台 GitHub Actions（[.github/workflows/release.yml](.github/workflows/release.yml)）：
 - 自动构建 **macOS Apple Silicon (`aarch64` DMG)**、**macOS Intel (`x86_64` DMG)** 与 **Windows (`x86_64` NSIS EXE)**。
-- 推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`）或在 Actions 页面手动触发 `workflow_dispatch` 时，自动上传版本包与 `wisper/releases/latest.json` 至阿里云 OSS。
+- 推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`）或在 Actions 页面手动触发 `workflow_dispatch` 时，自动上传版本包与 `Download/wisper/releases/latest.json` 至阿里云 OSS。
 
 ### 需在仓库 Settings → Secrets and variables → Actions 中配置的 Secrets
 

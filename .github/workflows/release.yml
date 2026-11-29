@@ -86,10 +86,23 @@ jobs:
       - name: Build desktop installer (macOS DMG / Windows NSIS)
         shell: bash
         env:
-          OSS_BASE_ORIGIN: ${{ secrets.DOWNLOAD_ORIGIN || secrets.OSS_ENDPOINT }}
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+          DOWNLOAD_ORIGIN: ${{ secrets.DOWNLOAD_ORIGIN }}
         run: |
-          if [[ -n "$OSS_BASE_ORIGIN" ]]; then
-            export WISPER_UPDATE_URL="${OSS_BASE_ORIGIN%/}/wisper/releases/latest.json"
+          BASE_ORIGIN="$DOWNLOAD_ORIGIN"
+          if [[ -z "$BASE_ORIGIN" && -n "$OSS_ENDPOINT" && -n "$OSS_BUCKET" ]]; then
+            HOST="${OSS_ENDPOINT#https://}"
+            HOST="${HOST#http://}"
+            HOST="${HOST%%/*}"
+            if [[ "$HOST" == "$OSS_BUCKET."* ]]; then
+              BASE_ORIGIN="https://${HOST}"
+            else
+              BASE_ORIGIN="https://${OSS_BUCKET}.${HOST}"
+            fi
+          fi
+          if [[ -n "$BASE_ORIGIN" ]]; then
+            export WISPER_UPDATE_URL="${BASE_ORIGIN%/}/Download/wisper/releases/latest.json"
           fi
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             pnpm tauri build --bundles dmg
@@ -137,6 +150,6 @@ jobs:
           OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
           OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
           OSS_PUBLIC_READ: "true"
-          OSS_PREFIX: "wisper/releases"
-          DOWNLOAD_ORIGIN: ${{ secrets.DOWNLOAD_ORIGIN || secrets.OSS_ENDPOINT }}
+          OSS_PREFIX: "Download/wisper/releases"
+          DOWNLOAD_ORIGIN: ${{ secrets.DOWNLOAD_ORIGIN }}
         run: node scripts/publish-oss.mjs release-packages

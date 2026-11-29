@@ -12,7 +12,7 @@ if (pkg.version !== tauriConf.version) {
 }
 
 const version = pkg.version;
-const ossPrefix = (process.env.OSS_PREFIX || "wisper/releases").replace(/^\/+|\/+$/g, "");
+const ossPrefix = (process.env.OSS_PREFIX || "Download/wisper/releases").replace(/^\/+|\/+$/g, "");
 const requiredEnv = [
   "OSS_REGION",
   "OSS_BUCKET",
@@ -26,7 +26,11 @@ for (const key of requiredEnv) {
   }
 }
 
-const downloadOrigin = (process.env.DOWNLOAD_ORIGIN || process.env.OSS_ENDPOINT).replace(/\/+$/, "");
+const rawEndpoint = new URL(process.env.OSS_ENDPOINT);
+const defaultPublicOrigin = rawEndpoint.hostname.startsWith(`${process.env.OSS_BUCKET}.`)
+  ? rawEndpoint.origin
+  : `${rawEndpoint.protocol}//${process.env.OSS_BUCKET}.${rawEndpoint.hostname}`;
+const downloadOrigin = (process.env.DOWNLOAD_ORIGIN?.trim() || defaultPublicOrigin).replace(/\/+$/, "");
 const publicRead = process.env.OSS_PUBLIC_READ !== "false";
 
 function sha256(buf) {
