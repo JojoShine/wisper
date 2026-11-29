@@ -1,0 +1,142 @@
+name: Release & OSS Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish built macOS & Windows packages and latest.json to Aliyun OSS"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wisper-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos
+            arch: aarch64
+          - os: macos-15-intel
+            platform: macos
+            arch: x86_64
+          - os: windows-latest
+            platform: windows
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+
+      - name: Verify release version consistency
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkgVer = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const tauriVer = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).version;
+            const cargoToml = fs.readFileSync("src-tauri/Cargo.toml", "utf8");
+            const cargoMatch = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
+            if (!cargoMatch || cargoMatch[1] !== pkgVer) {
+              throw new Error(`Cargo.toml version (${cargoMatch?.[1]}) != package.json (${pkgVer})`);
+            }
+            if (tauriVer !== pkgVer) {
+              throw new Error(`tauri.conf.json version (${tauriVer}) != package.json (${pkgVer})`);
+            }
+            if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== `v${pkgVer}`) {
+              throw new Error(`Tag (${process.env.GITHUB_REF_NAME}) != v${pkgVer}`);
+            }
+            console.log(`Verified version ${pkgVer}`);
+          '
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend & run Rust tests
+        shell: bash
+        run: |
+          pnpm build
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Build desktop installer (macOS DMG / Windows NSIS)
+        shell: bash
+        env:
+          OSS_BASE_ORIGIN: ${{ secrets.DOWNLOAD_ORIGIN || secrets.OSS_ENDPOINT }}
+        run: |
+          if [[ -n "$OSS_BASE_ORIGIN" ]]; then
+            export WISPER_UPDATE_URL="${OSS_BASE_ORIGIN%/}/wisper/releases/latest.json"
+          fi
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            pnpm tauri build --bundles dmg
+          else
+            pnpm tauri build --bundles nsis
+          fi
+
+      - name: Collect standardized release package
+        run: node scripts/collect-release.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+
+      - name: Upload platform artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wisper-release-${{ matrix.platform }}-${{ matrix.arch }}
+          retention-days: 30
+          if-no-files-found: error
+          path: release-packages/
+
+  publish-oss:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download all built packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wisper-release-*
+          merge-multiple: true
+          path: release-packages
+
+      - name: Install ali-oss publisher dependency
+        run: npm install --no-save ali-oss
+
+      - name: Publish versioned packages & latest.json to Aliyun OSS
+        env:
+          OSS_REGION: ${{ secrets.OSS_REGION }}
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+          OSS_PUBLIC_READ: "true"
+          OSS_PREFIX: "wisper/releases"
+          DOWNLOAD_ORIGIN: ${{ secrets.DOWNLOAD_ORIGIN || secrets.OSS_ENDPOINT }}
+        run: node scripts/publish-oss.mjs release-packages

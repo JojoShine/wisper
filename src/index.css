@@ -1,0 +1,534 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+:root {
+  color-scheme: light;
+  --w-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
+  --w-font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Apple HIG Light Mode Tokens */
+  --w-bg: #FFFFFF;
+  --w-sidebar: rgba(248, 248, 250, 0.96);
+  --w-right: #FAFAFC;
+  --w-surface: #F5F5F7;
+  --w-card: #FFFFFF;
+  --w-popover: rgba(255, 255, 255, 0.92);
+  --w-border: rgba(0, 0, 0, 0.065);
+  --w-border-strong: rgba(0, 0, 0, 0.11);
+  --w-hover: rgba(0, 0, 0, 0.042);
+  --w-active: rgba(0, 0, 0, 0.07);
+  --w-seg-track: rgba(0, 0, 0, 0.052);
+  --w-seg-active: #FFFFFF;
+  --w-seg-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --w-text: #1D1D1F;
+  --w-text-2: #48484A;
+  --w-text-3: #86868B;
+  --w-text-4: #AEAEB2;
+  /* Default Monochrome Ink Accent (Light) */
+  --w-accent: #1D1D1F;
+  --w-accent-fg: #FFFFFF;
+  --w-accent-soft: color-mix(in srgb, var(--w-accent) 7%, transparent);
+  --w-accent-border: color-mix(in srgb, var(--w-accent) 26%, transparent);
+  --w-peek-bg: #F9F9FB;
+  --w-peek-shadow: 0 4px 20px rgba(0, 0, 0, 0.045), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --w-modal-shadow: 0 24px 64px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.09);
+  --w-backdrop: rgba(255, 255, 255, 0.42);
+  --w-code-bg: #F6F6F8;
+  --w-green: #248A3D;
+  --w-amber: #B26A00;
+  --w-red: #D70015;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  /* Pure Monochrome Obsidian & Crisp White Dark Mode */
+  --w-bg: #141416;
+  --w-sidebar: rgba(23, 23, 26, 0.95);
+  --w-right: #18181B;
+  --w-surface: #222226;
+  --w-card: #1F1F23;
+  --w-popover: rgba(30, 30, 34, 0.94);
+  --w-border: rgba(255, 255, 255, 0.075);
+  --w-border-strong: rgba(255, 255, 255, 0.14);
+  --w-hover: rgba(255, 255, 255, 0.055);
+  --w-active: rgba(255, 255, 255, 0.11);
+  /* Recessed dark track + cleanly elevated lighter thumb */
+  --w-seg-track: rgba(0, 0, 0, 0.38);
+  --w-seg-active: #34343A;
+  --w-seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.15);
+  --w-text: #F2F2F7;
+  --w-text-2: #D1D1D6;
+  --w-text-3: #8E8E93;
+  --w-text-4: #5C5C62;
+  /* Default Monochrome Silver-White Accent (Dark) */
+  --w-accent: #F2F2F7;
+  --w-accent-fg: #141416;
+  --w-accent-soft: color-mix(in srgb, var(--w-accent) 10%, transparent);
+  --w-accent-border: color-mix(in srgb, var(--w-accent) 30%, transparent);
+  --w-peek-bg: #1C1C20;
+  --w-peek-shadow: 0 8px 28px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --w-modal-shadow: 0 28px 72px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  --w-backdrop: rgba(0, 0, 0, 0.48);
+  --w-code-bg: #1D1D21;
+  --w-green: #32D74B;
+  --w-amber: #FF9F0A;
+  --w-red: #FF453A;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--w-font-sans);
+  color: var(--w-text);
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+input,
+textarea {
+  caret-color: var(--w-accent);
+}
+
+/* Native-feeling ultra-thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--w-border-strong);
+}
+
+.w-sidebar {
+  background: var(--w-sidebar);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-right: 0.5px solid var(--w-border);
+}
+
+.w-right {
+  background: var(--w-right);
+  border-left: 0.5px solid var(--w-border);
+}
+
+.w-hairline {
+  border: 0.5px solid var(--w-border);
+}
+.w-hairline-b {
+  border-bottom: 0.5px solid var(--w-border);
+}
+.w-hairline-t {
+  border-top: 0.5px solid var(--w-border);
+}
+
+.w-seg-track {
+  background: var(--w-seg-track);
+  border: 0.5px solid var(--w-border);
+}
+
+.w-seg-btn {
+  color: var(--w-text-3);
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.w-seg-btn:hover {
+  color: var(--w-text-2);
+}
+.w-seg-btn.active {
+  background: var(--w-seg-active);
+  color: var(--w-text);
+  font-weight: 500;
+  box-shadow: var(--w-seg-shadow);
+}
+
+.w-popover {
+  background: var(--w-popover);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: var(--w-modal-shadow);
+  border: 0.5px solid var(--w-border-strong);
+}
+
+.w-peek {
+  background: var(--w-peek-bg);
+  border: 0.5px solid var(--w-border-strong);
+  box-shadow: var(--w-peek-shadow);
+  border-radius: 10px;
+}
+
+.w-kbd {
+  font-family: var(--w-font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--w-hover);
+  border: 0.5px solid var(--w-border-strong);
+  color: var(--w-text-3);
+}
+
+.w-tree-item {
+  height: 28px;
+  border-radius: 6px;
+  color: var(--w-text-2);
+  transition: background 120ms ease, color 120ms ease;
+}
+.w-tree-item:hover {
+  background: var(--w-hover);
+}
+.w-tree-item.active {
+  background: var(--w-active);
+  color: var(--w-text);
+  font-weight: 500;
+}
+
+.w-whisper-item {
+  border-radius: 8px;
+  transition: background 140ms ease;
+}
+.w-whisper-item:hover {
+  background: var(--w-hover);
+}
+.w-whisper-item .w-drag-hint {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.w-whisper-item:hover .w-drag-hint {
+  opacity: 1;
+}
+
+/* ===========================================================
+   CodeMirror 6 Apple HIG Live Preview Markdown Styling
+   =========================================================== */
+.cm-editor {
+  height: 100%;
+  outline: none !important;
+  background: transparent !important;
+  font-family: var(--w-font-sans) !important;
+  font-size: 14.5px;
+  line-height: 1.82;
+  color: var(--w-text-2);
+}
+
+.cm-editor.cm-focused {
+  outline: none !important;
+}
+
+.cm-scroller {
+  font-family: var(--w-font-sans) !important;
+  overflow: auto;
+}
+
+.cm-content {
+  caret-color: var(--w-accent) !important;
+  padding: 0 0 120px 0 !important;
+}
+
+.cm-line {
+  padding: 1.5px 0 !important;
+}
+
+/* Crisp dark & light mode cursor & selection */
+.cm-editor .cm-cursor,
+.cm-editor .cm-dropCursor {
+  border-left: 1.8px solid var(--w-accent) !important;
+}
+
+.cm-editor .cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground,
+.cm-editor ::selection {
+  background: color-mix(in srgb, var(--w-accent) 18%, transparent) !important;
+}
+
+/* Headings H1 - H6 */
+.cm-md-h1 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+  color: var(--w-text);
+  padding-top: 4px !important;
+  padding-bottom: 10px !important;
+}
+.cm-md-h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.42;
+  color: var(--w-text);
+  padding-top: 14px !important;
+  padding-bottom: 4px !important;
+}
+.cm-md-h3 {
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.5;
+  color: var(--w-text);
+  padding-top: 10px !important;
+}
+.cm-md-h4,
+.cm-md-h5,
+.cm-md-h6 {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--w-text);
+  padding-top: 6px !important;
+}
+
+.cm-md-syntax {
+  color: var(--w-text-4);
+  font-weight: 400;
+}
+
+.cm-md-strong {
+  color: var(--w-text);
+  font-weight: 600;
+}
+
+.cm-md-em {
+  font-style: italic;
+  color: var(--w-text);
+}
+
+.cm-md-strike {
+  text-decoration: line-through;
+  color: var(--w-text-3);
+}
+
+.cm-md-highlight {
+  background: color-mix(in srgb, var(--w-amber) 22%, transparent);
+  color: var(--w-text);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.cm-md-code {
+  font-family: var(--w-font-mono);
+  font-size: 12.8px;
+  background: var(--w-code-bg);
+  border: 0.5px solid var(--w-border);
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: var(--w-text);
+}
+
+.cm-md-link {
+  color: var(--w-accent);
+  text-decoration: underline;
+  text-decoration-color: var(--w-accent-border);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Blockquote */
+.cm-md-blockquote {
+  border-left: 2.5px solid var(--w-border-strong);
+  padding-left: 14px !important;
+  margin-left: 2px;
+  color: var(--w-text-3);
+}
+
+/* Lists & Task Lists */
+.cm-md-list-line {
+  padding-left: 2px !important;
+}
+.cm-md-bullet {
+  color: var(--w-text-3);
+  font-weight: 600;
+  margin-right: 6px;
+  user-select: none;
+}
+.cm-md-order-num {
+  color: var(--w-text-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  margin-right: 4px;
+}
+.cm-md-task-done {
+  text-decoration: line-through;
+  color: var(--w-text-3);
+}
+.w-md-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.2px solid var(--w-border-strong);
+  margin-right: 7px;
+  vertical-align: -2px;
+  cursor: pointer;
+  background: transparent;
+  transition: all 120ms ease;
+}
+.w-md-checkbox.checked {
+  background: var(--w-accent);
+  border-color: var(--w-accent);
+  color: var(--w-accent-fg);
+}
+
+/* Horizontal Rule */
+.w-md-hr {
+  border: none;
+  border-top: 1px solid var(--w-border-strong);
+  margin: 14px 0;
+}
+
+/* Fenced Code Block */
+.cm-md-codeblock-line {
+  font-family: var(--w-font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  background: var(--w-code-bg);
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  color: var(--w-text);
+}
+.cm-md-codeblock-start {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  padding-top: 8px !important;
+  border-top: 0.5px solid var(--w-border);
+  border-left: 0.5px solid var(--w-border);
+  border-right: 0.5px solid var(--w-border);
+  color: var(--w-text-3);
+  font-size: 11.5px;
+}
+.cm-md-codeblock-mid {
+  border-left: 0.5px solid var(--w-border);
+  border-right: 0.5px solid var(--w-border);
+}
+.cm-md-codeblock-end {
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+  padding-bottom: 8px !important;
+  border-bottom: 0.5px solid var(--w-border);
+  border-left: 0.5px solid var(--w-border);
+  border-right: 0.5px solid var(--w-border);
+  color: var(--w-text-3);
+  font-size: 11.5px;
+}
+
+/* Markdown Tables */
+.w-md-table-wrap {
+  margin: 12px 0;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 0.5px solid var(--w-border-strong);
+  background: var(--w-card);
+  cursor: pointer;
+}
+.w-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.w-md-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--w-text);
+  background: var(--w-surface);
+  padding: 7px 12px;
+  border-bottom: 0.5px solid var(--w-border-strong);
+}
+.w-md-table td {
+  padding: 7px 12px;
+  color: var(--w-text-2);
+  border-bottom: 0.5px solid var(--w-border);
+}
+.w-md-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* KaTeX Math */
+.w-md-math-inline {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--w-text);
+}
+.w-md-math-inline:hover {
+  background: var(--w-hover);
+}
+.w-md-math-block {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: var(--w-surface);
+  border: 0.5px solid var(--w-border);
+  text-align: center;
+  overflow-x: auto;
+  cursor: pointer;
+  color: var(--w-text);
+}
+
+/* Mermaid Diagrams */
+.w-md-mermaid {
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--w-surface);
+  border: 0.5px solid var(--w-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: auto;
+  cursor: pointer;
+}
+.w-md-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* [[WikiLink]] */
+.cm-wikilink {
+  color: var(--w-accent);
+  border-bottom: 1px solid var(--w-accent-border);
+  border-radius: 3px;
+  padding: 0 1px 1px;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.cm-wikilink:hover {
+  background: var(--w-accent-soft);
+}
+
+/* Autocomplete menu in Apple HIG style */
+.cm-tooltip.cm-tooltip-autocomplete {
+  background: var(--w-popover) !important;
+  backdrop-filter: blur(24px);
+  border: 0.5px solid var(--w-border-strong) !important;
+  border-radius: 9px !important;
+  box-shadow: var(--w-modal-shadow) !important;
+  padding: 4px !important;
+  overflow: hidden;
+}
+
+.cm-tooltip-autocomplete > ul > li {
+  border-radius: 6px;
+  padding: 5px 10px !important;
+  font-size: 12.5px;
+  color: var(--w-text-2);
+}
+
+.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--w-active) !important;
+  color: var(--w-text) !important;
+}

@@ -1,0 +1,6 @@
+node_modules
+dist
+release-packages
+src-tauri/target
+.DS_Store
+*.local
