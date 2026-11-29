@@ -1,6 +1,7 @@
 const OSS_BASE =
   "https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisper/releases";
-const LATEST_JSON_URL = `${OSS_BASE}/latest.json`;
+const SAME_ORIGIN_LATEST = "./latest.json";
+const OSS_LATEST_URL = `${OSS_BASE}/latest.json`;
 
 const FALLBACK_MANIFEST = {
   version: "0.1.0",
@@ -186,17 +187,19 @@ function renderRelease(manifest, live) {
 
 async function hydrateLatestRelease() {
   renderRelease(FALLBACK_MANIFEST, false);
-  try {
-    const resp = await fetch(`${LATEST_JSON_URL}?t=${Math.floor(Date.now() / 60000)}`, {
-      cache: "no-store",
-    });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    if (data && data.version && Array.isArray(data.assets)) {
-      renderRelease(data, true);
+  const ts = Math.floor(Date.now() / 60000);
+  for (const url of [`${SAME_ORIGIN_LATEST}?t=${ts}`, `${OSS_LATEST_URL}?t=${ts}`]) {
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (data && data.version && Array.isArray(data.assets)) {
+        renderRelease(data, true);
+        return;
+      }
+    } catch {
+      // try next endpoint
     }
-  } catch {
-    // Keep graceful fallback if OSS latest.json hasn't finished uploading yet
   }
 }
 
