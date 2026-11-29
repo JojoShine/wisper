@@ -292,8 +292,19 @@
 
         <div class="gatekeeper-tip">
           <div class="gk-text">
-            <strong>macOS 首次打开提示“已损坏 / 无法验证开发者”？</strong>
-            <span>因开源版本暂未购买 Apple 公证证书，拖入 Applications 后在终端执行一次即可：</span>
+            <strong>macOS 一键免拦截安装（推荐）</strong>
+            <span>自动识别芯片架构、下载最新版并完成安装与启动，无需手动进入「隐私与安全性」：</span>
+          </div>
+          <div class="gk-cmd">
+            <code id="install-code">curl -fsSL https://tbtparent.me/wisper/install.sh | bash</code>
+            <button id="install-copy" type="button">复制</button>
+          </div>
+        </div>
+
+        <div class="gatekeeper-tip">
+          <div class="gk-text">
+            <strong>通过 DMG 安装时遇到 macOS 首次验证提示？</strong>
+            <span>可在「系统设置 → 隐私与安全性」点击「仍要打开」，或在终端执行一次清除隔离属性：</span>
           </div>
           <div class="gk-cmd">
             <code id="gk-code">xattr -cr /Applications/Wisper.app</code>

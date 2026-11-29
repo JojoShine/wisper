@@ -105,12 +105,20 @@ jobs:
             export WISPER_UPDATE_URL="${BASE_ORIGIN%/}/Download/wisper/releases/latest.json"
           fi
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            pnpm tauri build --bundles dmg
+            pnpm tauri build --bundles app
           else
             pnpm tauri build --bundles nsis
           fi
 
-      - name: Collect standardized release package
+      - name: Sign macOS app & package DMG
+        if: runner.os == 'macOS'
+        env:
+          MACOS_SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+        run: node scripts/package-macos.mjs ${{ matrix.arch }}
+
+      - name: Collect Windows release package
+        if: runner.os == 'Windows'
         run: node scripts/collect-release.mjs ${{ matrix.platform }} ${{ matrix.arch }}
 
       - name: Upload platform artifact

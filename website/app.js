@@ -247,19 +247,23 @@ function setupInteractions() {
     peekCard?.classList.toggle("hidden");
   });
 
-  // Copy Gatekeeper command
-  const gkCopy = document.getElementById("gk-copy");
-  const gkCode = document.getElementById("gk-code");
-  gkCopy?.addEventListener("click", async () => {
-    if (!gkCode) return;
-    try {
-      await navigator.clipboard.writeText(gkCode.textContent || "");
-      gkCopy.textContent = "已复制";
-      setTimeout(() => (gkCopy.textContent = "复制"), 1600);
-    } catch {
-      // ignore
-    }
-  });
+  // Copy one-line install & Gatekeeper commands
+  const bindCopy = (btnId, codeId) => {
+    const btn = document.getElementById(btnId);
+    const code = document.getElementById(codeId);
+    btn?.addEventListener("click", async () => {
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code.textContent || "");
+        btn.textContent = "已复制 ✓";
+        setTimeout(() => (btn.textContent = "复制"), 1600);
+      } catch {
+        // ignore
+      }
+    });
+  };
+  bindCopy("install-copy", "install-code");
+  bindCopy("gk-copy", "gk-code");
 }
 
 setupInteractions();

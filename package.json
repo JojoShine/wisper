@@ -1,7 +1,8 @@
 {
   "name": "wisper",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "releaseNotes": "优化 macOS X.509 代码签名（支持在系统设置「隐私与安全性」直接点击「仍要打开」），并新增 macOS 一键终端安装脚本与官网首页联动下载。",
   "type": "module",
   "scripts": {
     "dev": "vite",
