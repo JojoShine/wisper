@@ -183,6 +183,20 @@ class ImageBlockWidget extends WidgetType {
   }
 }
 
+function createInlineMath(tex: string): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.className = "w-md-math-inline";
+  try {
+    span.innerHTML = katex.renderToString(tex, {
+      displayMode: false,
+      throwOnError: false,
+    });
+  } catch {
+    span.textContent = `$${tex}$`;
+  }
+  return span;
+}
+
 class MathInlineWidget extends WidgetType {
   constructor(readonly tex: string, readonly from: number) {
     super();
@@ -191,16 +205,7 @@ class MathInlineWidget extends WidgetType {
     return other.tex === this.tex;
   }
   toDOM(view: EditorView) {
-    const span = document.createElement("span");
-    span.className = "w-md-math-inline";
-    try {
-      span.innerHTML = katex.renderToString(this.tex, {
-        displayMode: false,
-        throwOnError: false,
-      });
-    } catch {
-      span.textContent = `$${this.tex}$`;
-    }
+    const span = createInlineMath(this.tex);
     span.onmousedown = (e) => {
       e.preventDefault();
       view.dispatch({ selection: { anchor: this.from + 1 } });
@@ -298,6 +303,28 @@ class MermaidWidget extends WidgetType {
   }
 }
 
+function renderTableCell(cell: HTMLTableCellElement, text: string) {
+  // Keep dollar signs inside code spans literal.
+  const inline = /`([^`]+)`|(?<![\\$])\$(?!\$)((?:\\.|[^$`\\])+)\$(?!\$)/g;
+  let offset = 0;
+  let match: RegExpExecArray | null;
+  while ((match = inline.exec(text)) !== null) {
+    const [source, code, math] = match;
+    cell.append(text.slice(offset, match.index));
+    if (code !== undefined) {
+      const element = document.createElement("code");
+      element.className = "cm-md-code";
+      element.textContent = code;
+      cell.appendChild(element);
+    } else {
+      const tex = math.trim();
+      cell.append(tex ? createInlineMath(tex) : source);
+    }
+    offset = inline.lastIndex;
+  }
+  cell.append(text.slice(offset));
+}
+
 class TableWidget extends WidgetType {
   constructor(readonly rawLines: string[], readonly from: number) {
     super();
@@ -331,7 +358,7 @@ class TableWidget extends WidgetType {
     const trHead = document.createElement("tr");
     for (const h of headers) {
       const th = document.createElement("th");
-      th.textContent = h;
+      renderTableCell(th, h);
       trHead.appendChild(th);
     }
     thead.appendChild(trHead);
@@ -342,7 +369,7 @@ class TableWidget extends WidgetType {
       const tr = document.createElement("tr");
       headers.forEach((_, idx) => {
         const td = document.createElement("td");
-        td.textContent = row[idx] ?? "";
+        renderTableCell(td, row[idx] ?? "");
         tr.appendChild(td);
       });
       tbody.appendChild(tr);

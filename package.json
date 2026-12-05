@@ -1,8 +1,8 @@
 {
   "name": "wisper",
   "private": true,
-  "version": "0.1.5",
-  "releaseNotes": "修复切换笔记未回到顶部的问题并统一单一滚动容器；新增整篇笔记导出（.md）与概念片段分享图（.png）；支持粘贴/拖拽/插入图片与附件并自动归档至知识库 assets 目录，实时渲染内联图片。",
+  "version": "0.1.6",
+  "releaseNotes": "修复 Markdown 表格预览中行内公式和行内代码显示为源码的问题。表头与正文中的公式现可正常排版。",
   "type": "module",
   "scripts": {
     "dev": "vite",
