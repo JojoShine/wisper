@@ -147,7 +147,8 @@ function renderShareCard(
 
   const metaHeight = folder ? 28 : 0;
   const titleHeight = titleLines.length * 32;
-  const bodyHeight = Math.max(60, bodyLines.length * 29);
+  const bodyLineHeight = 29;
+  const bodyHeight = bodyLines.length * bodyLineHeight;
   const footerHeight = 46;
   const cardHeight =
     cardPadTop + metaHeight + titleHeight + 18 + bodyHeight + 26 + footerHeight + cardPadBottom;
@@ -156,7 +157,6 @@ function renderShareCard(
   canvas.width = width * dpr;
   canvas.height = totalHeight * dpr;
   canvas.style.width = `${width}px`;
-  canvas.style.height = `${totalHeight}px`;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -203,7 +203,7 @@ function renderShareCard(
     if (line) {
       ctx.fillText(line, textX, cursorY + 18);
     }
-    cursorY += 29;
+    cursorY += bodyLineHeight;
   }
 
   // Divider

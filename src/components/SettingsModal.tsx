@@ -295,7 +295,7 @@ export function SettingsModal({
             style={{ color: "var(--w-text-4)" }}
           >
             <WisperLogo size={18} />
-            <span>Wisper v0.1.6</span>
+            <span>Wisper v0.1.7</span>
           </div>
         </aside>
 
@@ -397,7 +397,7 @@ export function SettingsModal({
                 >
                   <div>
                     <div style={{ color: "var(--w-text)" }}>
-                      当前版本 v{updateInfo?.currentVersion ?? "0.1.6"}
+                      当前版本 v{updateInfo?.currentVersion ?? "0.1.7"}
                     </div>
                     <div
                       className="text-[11px] mt-0.5"
@@ -843,7 +843,7 @@ export function SettingsModal({
                       className="text-[12px] mt-0.5"
                       style={{ color: "var(--w-text-3)" }}
                     >
-                      版本 v{updateInfo?.currentVersion ?? "0.1.6"} ·{" "}
+                      版本 v{updateInfo?.currentVersion ?? "0.1.7"} ·{" "}
                       {updateInfo?.platform ?? "macOS"}
                     </div>
                     <div

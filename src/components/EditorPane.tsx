@@ -809,16 +809,22 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(
                 <span style={{ color: "var(--w-text-4)" }}>/</span>
                 <button
                   onClick={onCycleMastery}
+                  aria-keyshortcuts={isMac ? "Meta+Shift+S" : "Control+Shift+S"}
                   title={
                     isMac
                       ? "点击或按 ⌘⇧S 切换掌握度"
                       : "点击或按 Ctrl+Shift+S 切换掌握度"
                   }
-                  className="inline-flex items-center gap-1.5 px-2 py-[2px] rounded-full transition-colors hover:bg-[var(--w-hover)]"
+                  className="inline-flex flex-wrap items-center gap-x-1.5 px-2 py-[2px] rounded-full transition-colors hover:bg-[var(--w-hover)]"
                   style={{ color: "var(--w-text-2)" }}
                 >
-                  <MasteryIcon status={note.status} size={10} />
-                  <span>{masteryLabel(note.status)}</span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <MasteryIcon status={note.status} size={10} />
+                    {masteryLabel(note.status)}
+                  </span>
+                  <kbd className="w-kbd whitespace-nowrap" aria-hidden="true">
+                    {isMac ? "⌘⇧S" : "Ctrl+⇧S"}
+                  </kbd>
                 </button>
                 <span
                   className="text-[11px] ml-1 transition-opacity"

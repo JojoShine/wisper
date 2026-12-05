@@ -1,8 +1,8 @@
 {
   "name": "wisper",
   "private": true,
-  "version": "0.1.6",
-  "releaseNotes": "修复 Markdown 表格预览中行内公式和行内代码显示为源码的问题。表头与正文中的公式现可正常排版。",
+  "version": "0.1.7",
+  "releaseNotes": "修复分享卡片预览拉伸，收紧短内容卡片的留白；编辑器顶部常显掌握度切换快捷键。",
   "type": "module",
   "scripts": {
     "dev": "vite",
